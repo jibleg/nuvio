@@ -6,12 +6,24 @@ import { Modal } from "@/components/ui/Modal";
 import { buscarClaveProdServAction, buscarClaveUnidadAction, buscarProductosCatalogoAction } from "../actions";
 import type { ConceptoInput } from "../types";
 import { ClaveSearchInput } from "@/components/ui/ClaveSearchInput";
+import { GuardarEnCatalogoButton } from "./GuardarEnCatalogoButton";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
 const labelClass = "mb-1.5 block text-sm font-semibold text-ink-soft";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+
+function validar(valores: ConceptoInput): string | null {
+  if (!valores.idServicio) return "Selecciona una clave de producto/servicio.";
+  if (!valores.idUnidad) return "Selecciona una clave de unidad.";
+  if (!valores.descripcion.trim()) return "Captura una descripción.";
+  if (!Number.isInteger(valores.cantidad) || valores.cantidad <= 0) {
+    return "La cantidad debe ser un número entero mayor a 0.";
+  }
+  if (!(valores.valorUnitario > 0)) return "El precio unitario debe ser mayor a 0.";
+  return null;
+}
 
 function vacio(): ConceptoInput {
   return {
@@ -40,26 +52,27 @@ export function ConceptoModal({
 }) {
   const [valores, setValores] = useState<ConceptoInput>(initial ?? vacio());
   const [error, setError] = useState<string | null>(null);
+  // Tal cual vino del catálogo (sin editar): guardarlo otra vez lo duplicaría.
+  const [isDelCatalogo, setIsDelCatalogo] = useState(false);
 
   useEffect(() => {
     if (open) {
       setValores(initial ?? vacio());
       setError(null);
+      setIsDelCatalogo(false);
     }
   }, [open, initial]);
 
-  function actualizar(cambios: Partial<ConceptoInput>) {
+  function actualizar(cambios: Partial<ConceptoInput>, desdeCatalogo = false) {
     setValores((prev) => ({ ...prev, ...cambios }));
+    // La cantidad es propia de cada factura, no del producto del catálogo.
+    const tocaDatosDelProducto = Object.keys(cambios).some((campo) => campo !== "cantidad");
+    if (tocaDatosDelProducto) setIsDelCatalogo(desdeCatalogo);
   }
 
   function guardar() {
-    if (!valores.idServicio) return setError("Selecciona una clave de producto/servicio.");
-    if (!valores.idUnidad) return setError("Selecciona una clave de unidad.");
-    if (!valores.descripcion.trim()) return setError("Captura una descripción.");
-    if (!Number.isInteger(valores.cantidad) || valores.cantidad <= 0) {
-      return setError("La cantidad debe ser un número entero mayor a 0.");
-    }
-    if (!(valores.valorUnitario > 0)) return setError("El precio unitario debe ser mayor a 0.");
+    const mensaje = validar(valores);
+    if (mensaje) return setError(mensaje);
     onGuardar(valores);
   }
 
@@ -85,15 +98,18 @@ export function ConceptoModal({
             valorMostrado=""
             buscar={buscarProductosCatalogoAction}
             onSeleccionar={(producto) =>
-              actualizar({
-                idServicio: producto.idServicio,
-                claveProdServ: producto.claveProdServ,
-                idUnidad: producto.idUnidad,
-                claveUnidad: producto.claveUnidad,
-                descripcion: producto.descripcion ?? "",
-                valorUnitario: producto.precio,
-                gravado: producto.gravado,
-              })
+              actualizar(
+                {
+                  idServicio: producto.idServicio,
+                  claveProdServ: producto.claveProdServ,
+                  idUnidad: producto.idUnidad,
+                  claveUnidad: producto.claveUnidad,
+                  descripcion: producto.descripcion ?? "",
+                  valorUnitario: producto.precio,
+                  gravado: producto.gravado,
+                },
+                true,
+              )
             }
           />
           <p className="mt-1.5 text-xs text-muted">
@@ -205,6 +221,9 @@ export function ConceptoModal({
           >
             Cancelar
           </button>
+          {!isDelCatalogo && (
+            <GuardarEnCatalogoButton concepto={valores} validar={() => validar(valores)} onError={setError} />
+          )}
         </div>
       </div>
     </Modal>

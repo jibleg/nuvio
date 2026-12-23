@@ -10,6 +10,7 @@ import {
   perfilPermisos,
   perfilUsuarios,
   perfiles,
+  productos,
   sesiones,
   usuarioEmpresas,
   usuarioModulos,
@@ -226,6 +227,7 @@ export async function deleteCliente(id: number): Promise<void> {
 
     await tx.delete(clienteModulos).where(eq(clienteModulos.idCliente, id));
     await tx.delete(contactosFacturacion).where(eq(contactosFacturacion.idCliente, id));
+    await tx.delete(productos).where(eq(productos.idCliente, id));
 
     if (empresaIds.length > 0) {
       await tx.delete(empresas).where(inArray(empresas.id, empresaIds));

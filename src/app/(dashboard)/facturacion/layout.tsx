@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { requireModulo } from "@/features/auth";
 import { ROUTES } from "@/config/routes";
-import { ModuleShell } from "@/features/modulos/components/ModuleShell";
+import { ModuleShell, type SidebarItem } from "@/features/modulos/components/ModuleShell";
+import { hasPermission } from "@/features/rbac";
+import { PRODUCTOS_VIEW } from "@/features/productos-facturacion";
 import { ModoPruebaBanner } from "@/features/facturacion/components/ModoPruebaBanner";
 import { getAmbienteTimbradoEmpresa } from "@/features/facturacion/repositories/emisor-repository";
 
@@ -20,17 +22,22 @@ export default async function FacturacionLayout({
     : null;
   const modoPrueba = session.cliente.ambienteTimbrado !== "produccion" || ambienteEmpresa !== "produccion";
 
+  const items: SidebarItem[] = [
+    { label: "Resumen", href: ROUTES.facturacion, icon: "home", accent: "brand", exact: true },
+    { label: "Consultar facturas", href: `${ROUTES.facturacion}/consultar`, icon: "search", accent: "brand" },
+    { label: "Complementos de pago", href: `${ROUTES.facturacion}/pagos`, icon: "credit-card", accent: "brand" },
+  ];
+  if (hasPermission(session.permisos, PRODUCTOS_VIEW)) {
+    items.push({ label: "Productos y servicios", href: ROUTES.productosServicios, icon: "package", accent: "brand" });
+  }
+
   return (
     <>
       {modoPrueba && <ModoPruebaBanner />}
       <ModuleShell
         titulo="Facturación"
         icon="file-text"
-        items={[
-          { label: "Resumen", href: ROUTES.facturacion, icon: "home", accent: "brand", exact: true },
-          { label: "Consultar facturas", href: `${ROUTES.facturacion}/consultar`, icon: "search", accent: "brand" },
-          { label: "Complementos de pago", href: `${ROUTES.facturacion}/pagos`, icon: "credit-card", accent: "brand" },
-        ]}
+        items={items}
       >
         {children}
       </ModuleShell>

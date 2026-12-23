@@ -9,12 +9,14 @@ const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
 
 /**
- * Typeahead genérico sobre un catálogo SAT (clave prod/serv o clave unidad).
+ * Typeahead con búsqueda en servidor sobre un catálogo con forma clave +
+ * descripción: claves SAT (prod/serv, unidad) o el catálogo de productos del
+ * tenant (cuyos items extienden `CatalogoItem` con el resto de sus datos).
  * El panel de resultados va en un portal a `document.body` (como `Modal` y
  * `SearchableSelect`): dentro de un modal, el `overflow-hidden` de la
  * tarjeta recorta cualquier panel posicionado en el flujo normal.
  */
-export function ClaveSearchInput({
+export function ClaveSearchInput<T extends CatalogoItem>({
   placeholder,
   valorMostrado,
   buscar,
@@ -23,12 +25,12 @@ export function ClaveSearchInput({
   placeholder: string;
   /** Texto a mostrar mientras no se está editando (p. ej. "01010101 — No existe en el catálogo"). */
   valorMostrado: string;
-  buscar: (query: string) => Promise<CatalogoItem[]>;
-  onSeleccionar: (item: CatalogoItem) => void;
+  buscar: (query: string) => Promise<T[]>;
+  onSeleccionar: (item: T) => void;
 }) {
   const [query, setQuery] = useState("");
   const [editando, setEditando] = useState(false);
-  const [opciones, setOpciones] = useState<CatalogoItem[]>([]);
+  const [opciones, setOpciones] = useState<T[]>([]);
   const [cargando, setCargando] = useState(false);
   const [posicion, setPosicion] = useState<{ top: number; left: number; width: number } | null>(null);
   const [mounted, setMounted] = useState(false);

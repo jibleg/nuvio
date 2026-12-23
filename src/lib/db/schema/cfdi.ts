@@ -227,6 +227,31 @@ export const motivoCancelacion = cfdi.table("motivo_cancelacion", {
   activo: integer("activo").notNull().default(1),
 });
 
+/**
+ * Catálogo de productos y servicios propio de cada tenant (migración 0015):
+ * prellena conceptos de factura. Sin FK desde `concepto` a propósito — el
+ * concepto timbrado es un snapshot, ver `@/features/productos-facturacion`.
+ */
+export const productos = cfdi.table("productos", {
+  id: integer("cve_producto")
+    .primaryKey()
+    .default(sql`nextval('cfdi.sq_cfdi_productos')`),
+  idCliente: integer("cve_cliente").notNull(),
+  /** 1 = producto, 2 = servicio. */
+  tipo: smallint("tipo").notNull(),
+  codigo: varchar("codigo", { length: 20 }),
+  descripcion: varchar("descripcion", { length: 1000 }).notNull(),
+  /** Clave de producto/servicio SAT (catálogo `servicio`). */
+  idServicio: integer("cve_servicio").notNull(),
+  /** Clave de unidad SAT (catálogo `unidad`). */
+  idUnidad: integer("cve_unidad").notNull(),
+  precio: numeric("precio", { precision: 18, scale: 4 }).notNull(),
+  /** 1 = IVA 16% trasladado, 0 = no objeto de impuesto. */
+  gravado: smallint("gravado").notNull().default(1),
+  activo: smallint("activo").notNull().default(1),
+  fechaAlta: timestamp("fecha_alta", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Catálogo SAT `c_ClaveProdServ` (52,514 filas) — clave de producto/servicio. */
 export const servicio = cfdi.table("servicio", {
   id: integer("cve_servicio").primaryKey(),

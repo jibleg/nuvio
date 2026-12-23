@@ -5,6 +5,7 @@ import { ROUTES } from "@/config/routes";
 import { requirePermission } from "@/features/auth";
 import { getContactosList } from "@/features/contactos-facturacion";
 import type { ContactoListItem } from "@/features/contactos-facturacion";
+import { buscarProductosCatalogo, type ProductoBusquedaItem } from "@/features/productos-facturacion";
 import {
   buscarClaveProdServ,
   buscarClaveUnidad,
@@ -99,6 +100,12 @@ export async function buscarClaveProdServAction(query: string): Promise<Catalogo
 export async function buscarClaveUnidadAction(query: string): Promise<CatalogoItem[]> {
   await requirePermission(VIEW);
   return buscarClaveUnidad(query);
+}
+
+/** Buscador "Desde tu catálogo" de `ConceptoModal`: basta con poder facturar, no con administrar el catálogo. */
+export async function buscarProductosCatalogoAction(query: string): Promise<ProductoBusquedaItem[]> {
+  const session = await requirePermission(MANAGE);
+  return buscarProductosCatalogo(session.cliente.id, query);
 }
 
 export async function crearBorradorAction(input: BorradorFormInput): Promise<FacturaActionResult & { id?: number }> {

@@ -1,0 +1,147 @@
+import { and, asc, eq, ilike, ne, or, sql, type SQL } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { productos, servicio, unidad } from "@/lib/db/schema";
+import type {
+  ProductoBusquedaItem,
+  ProductoFormData,
+  ProductoListItem,
+  TipoProducto,
+  UpdateProductoData,
+} from "../types";
+
+const LIMITE_BUSQUEDA = 20;
+
+function toTipo(valor: number): TipoProducto {
+  return valor === 2 ? "servicio" : "producto";
+}
+
+function toTipoValor(tipo: TipoProducto): number {
+  return tipo === "servicio" ? 2 : 1;
+}
+
+const columnas = {
+  id: productos.id,
+  tipo: productos.tipo,
+  codigo: productos.codigo,
+  descripcion: productos.descripcion,
+  idServicio: productos.idServicio,
+  claveProdServ: servicio.clave,
+  descripcionProdServ: servicio.descripcion,
+  idUnidad: productos.idUnidad,
+  claveUnidad: unidad.clave,
+  descripcionUnidad: unidad.descripcion,
+  precio: productos.precio,
+  gravado: productos.gravado,
+  activo: productos.activo,
+};
+
+type Fila = {
+  id: number;
+  tipo: number;
+  codigo: string | null;
+  descripcion: string;
+  idServicio: number;
+  claveProdServ: string;
+  descripcionProdServ: string | null;
+  idUnidad: number;
+  claveUnidad: string;
+  descripcionUnidad: string | null;
+  precio: string;
+  gravado: number;
+  activo: number;
+};
+
+function toListItem(fila: Fila): ProductoListItem {
+  return {
+    ...fila,
+    tipo: toTipo(fila.tipo),
+    precio: Number(fila.precio),
+    gravado: fila.gravado !== 0,
+    activo: fila.activo !== 0,
+  };
+}
+
+function seleccionar(filtro: SQL | undefined) {
+  return db
+    .select(columnas)
+    .from(productos)
+    .innerJoin(servicio, eq(servicio.id, productos.idServicio))
+    .innerJoin(unidad, eq(unidad.id, productos.idUnidad))
+    .where(filtro);
+}
+
+export async function listProductos(idCliente: number): Promise<ProductoListItem[]> {
+  const filas = await seleccionar(eq(productos.idCliente, idCliente)).orderBy(
+    asc(productos.descripcion),
+  );
+  return filas.map(toListItem);
+}
+
+/** Typeahead de "Agregar concepto": solo productos activos, por descripción o código. */
+export async function buscarProductos(idCliente: number, query: string): Promise<ProductoBusquedaItem[]> {
+  const q = query.trim();
+  const filas = await seleccionar(
+    and(
+      eq(productos.idCliente, idCliente),
+      eq(productos.activo, 1),
+      or(ilike(productos.descripcion, `%${q}%`), ilike(productos.codigo, `${q}%`)),
+    ),
+  )
+    .orderBy(asc(productos.descripcion))
+    .limit(LIMITE_BUSQUEDA);
+
+  return filas.map((fila) => ({
+    id: fila.id,
+    clave: fila.codigo ?? fila.claveProdServ,
+    descripcion: fila.descripcion,
+    idServicio: fila.idServicio,
+    claveProdServ: fila.claveProdServ,
+    idUnidad: fila.idUnidad,
+    claveUnidad: fila.claveUnidad,
+    precio: Number(fila.precio),
+    gravado: fila.gravado !== 0,
+  }));
+}
+
+/** ¿Otro producto del tenant ya usa este código? (insensible a mayúsculas, igual que el índice único). */
+export async function existeCodigo(idCliente: number, codigo: string, exceptoId?: number): Promise<boolean> {
+  const [fila] = await db
+    .select({ id: productos.id })
+    .from(productos)
+    .where(
+      and(
+        eq(productos.idCliente, idCliente),
+        sql`upper(${productos.codigo}) = ${codigo.toUpperCase()}`,
+        exceptoId === undefined ? undefined : ne(productos.id, exceptoId),
+      ),
+    )
+    .limit(1);
+  return fila !== undefined;
+}
+
+function toValores(form: ProductoFormData) {
+  return {
+    tipo: toTipoValor(form.tipo),
+    codigo: form.codigo,
+    descripcion: form.descripcion,
+    idServicio: form.idServicio,
+    idUnidad: form.idUnidad,
+    precio: form.precio.toFixed(4),
+    gravado: form.gravado ? 1 : 0,
+  };
+}
+
+export async function createProducto(idCliente: number, form: ProductoFormData): Promise<number> {
+  const [{ id }] = await db
+    .insert(productos)
+    .values({ idCliente, ...toValores(form), activo: 1 })
+    .returning({ id: productos.id });
+  return id;
+}
+
+export async function updateProducto(id: number, idCliente: number, data: UpdateProductoData): Promise<void> {
+  await db
+    .update(productos)
+    .set({ ...toValores(data), activo: data.activo ? 1 : 0 })
+    .where(and(eq(productos.id, id), eq(productos.idCliente, idCliente)));
+}

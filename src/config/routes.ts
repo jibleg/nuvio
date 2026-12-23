@@ -19,6 +19,7 @@ export const ROUTES = {
 
   // Otros módulos (portal)
   facturacion: "/facturacion",
+  productosServicios: "/facturacion/productos",
   pos: "/pos",
   inventario: "/inventario",
 

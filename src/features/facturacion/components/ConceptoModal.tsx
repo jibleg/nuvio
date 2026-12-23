@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle } from "lucide-react";
+import { AlertCircle, Package } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
-import { buscarClaveProdServAction, buscarClaveUnidadAction } from "../actions";
+import { buscarClaveProdServAction, buscarClaveUnidadAction, buscarProductosCatalogoAction } from "../actions";
 import type { ConceptoInput } from "../types";
-import { ClaveSearchInput } from "./ClaveSearchInput";
+import { ClaveSearchInput } from "@/components/ui/ClaveSearchInput";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
@@ -75,6 +75,32 @@ export function ConceptoModal({
       closeOnOverlayClick={false}
     >
       <div className="space-y-4">
+        <div className="rounded-xl border border-dashed border-brand-300/60 bg-brand-50/40 p-3.5 dark:bg-brand-500/5">
+          <span className={`${labelClass} flex items-center gap-1.5`}>
+            <Package className="h-4 w-4 text-brand-600" />
+            Desde tu catálogo de productos y servicios
+          </span>
+          <ClaveSearchInput
+            placeholder="Buscar por descripción o código…"
+            valorMostrado=""
+            buscar={buscarProductosCatalogoAction}
+            onSeleccionar={(producto) =>
+              actualizar({
+                idServicio: producto.idServicio,
+                claveProdServ: producto.claveProdServ,
+                idUnidad: producto.idUnidad,
+                claveUnidad: producto.claveUnidad,
+                descripcion: producto.descripcion ?? "",
+                valorUnitario: producto.precio,
+                gravado: producto.gravado,
+              })
+            }
+          />
+          <p className="mt-1.5 text-xs text-muted">
+            Llena las claves SAT, descripción y precio; puedes ajustarlos para esta factura.
+          </p>
+        </div>
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <span className={labelClass}>Clave producto/servicio (SAT)</span>

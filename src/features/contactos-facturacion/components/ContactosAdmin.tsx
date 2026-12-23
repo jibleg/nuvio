@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Plus, Truck, Users } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { CELDA_ACCIONES_FIJA_CLASS, TABLA_CONTENEDOR_CLASS } from "@/components/ui/tabla";
 import { ContactoForm } from "./ContactoForm";
 import { getContactoDetalleAction } from "../actions";
 import type { ContactoDetalle, ContactoListItem, TipoContacto } from "../types";
@@ -94,8 +95,8 @@ export function ContactosAdmin({
         )}
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-soft md:block">
-        <table className="w-full text-sm">
+      <div className={TABLA_CONTENEDOR_CLASS}>
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-muted">
               <th className="px-5 py-3">Nombre</th>
@@ -103,12 +104,12 @@ export function ContactosAdmin({
               <th className="px-5 py-3">Tipo</th>
               <th className="px-5 py-3">Contacto</th>
               <th className="px-5 py-3">Estado</th>
-              {puedeGestionar && <th className="px-5 py-3 text-right">Acciones</th>}
+              {puedeGestionar && <th className={`${CELDA_ACCIONES_FIJA_CLASS} py-3`}>Acciones</th>}
             </tr>
           </thead>
           <tbody>
             {visibles.map((contacto) => (
-              <tr key={contacto.id} className="border-b border-line/60 last:border-0 hover:bg-cloud/50">
+              <tr key={contacto.id} className="group border-b border-line/60 last:border-0 hover:bg-cloud/50">
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-3">
                     <span
@@ -124,17 +125,19 @@ export function ContactosAdmin({
                         <Truck className="h-4 w-4" />
                       )}
                     </span>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink">
+                    <div className="min-w-0 max-w-xs">
+                      <p className="truncate font-semibold text-ink" title={contacto.nombreComercial ?? contacto.razonSocial}>
                         {contacto.nombreComercial ?? contacto.razonSocial}
                       </p>
                       {contacto.nombreComercial && (
-                        <p className="truncate text-xs text-muted">{contacto.razonSocial}</p>
+                        <p className="truncate text-xs text-muted" title={contacto.razonSocial}>
+                          {contacto.razonSocial}
+                        </p>
                       )}
                     </div>
                   </div>
                 </td>
-                <td className="px-5 py-3.5 text-ink-soft">{contacto.rfc}</td>
+                <td className="whitespace-nowrap px-5 py-3.5 text-ink-soft">{contacto.rfc}</td>
                 <td className="px-5 py-3.5">
                   <span
                     className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -148,9 +151,13 @@ export function ContactosAdmin({
                 </td>
                 <td className="px-5 py-3.5 text-ink-soft">
                   {contacto.telefono || contacto.email ? (
-                    <div className="text-xs">
-                      {contacto.telefono && <p>{contacto.telefono}</p>}
-                      {contacto.email && <p className="truncate">{contacto.email}</p>}
+                    <div className="max-w-[220px] text-xs">
+                      {contacto.telefono && <p className="truncate">{contacto.telefono}</p>}
+                      {contacto.email && (
+                        <p className="truncate" title={contacto.email}>
+                          {contacto.email}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <span className="text-xs text-muted">—</span>
@@ -166,7 +173,7 @@ export function ContactosAdmin({
                   </span>
                 </td>
                 {puedeGestionar && (
-                  <td className="px-5 py-3.5 text-right">
+                  <td className={`${CELDA_ACCIONES_FIJA_CLASS} py-3.5`}>
                     <button
                       type="button"
                       onClick={() => abrirEdicion(contacto.id)}

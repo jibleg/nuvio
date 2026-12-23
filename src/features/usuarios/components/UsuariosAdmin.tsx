@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Search, UserPlus } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { CELDA_ACCIONES_FIJA_CLASS, TABLA_CONTENEDOR_CLASS } from "@/components/ui/tabla";
 import { UsuarioActivoToggle } from "./UsuarioActivoToggle";
 import { UsuarioForm } from "./UsuarioForm";
 import { getUsuarioDetalleAction } from "../actions";
@@ -103,28 +104,28 @@ export function UsuariosAdmin({
       ) : (
         <>
           {/* Escritorio: tabla */}
-          <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-soft md:block">
-            <table className="w-full text-sm">
+          <div className={`hidden md:block ${TABLA_CONTENEDOR_CLASS}`}>
+            <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-muted">
                   <th className="px-5 py-3">Usuario</th>
                   <th className="px-5 py-3">Perfiles</th>
                   <th className="px-5 py-3">Empresas</th>
                   <th className="px-5 py-3">Estado</th>
-                  {puedeGestionar && <th className="px-5 py-3 text-right">Acciones</th>}
+                  {puedeGestionar && <th className={`${CELDA_ACCIONES_FIJA_CLASS} py-3`}>Acciones</th>}
                 </tr>
               </thead>
               <tbody>
                 {filtrados.map((usuario) => (
                   <tr
                     key={usuario.id}
-                    className="border-b border-line/60 last:border-0 hover:bg-cloud/50"
+                    className="group border-b border-line/60 last:border-0 hover:bg-cloud/50"
                   >
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-3">
                         <Avatar nombre={usuario.nombre} />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-ink">{usuario.nombre}</p>
+                        <div className="min-w-0 max-w-xs">
+                          <p className="truncate font-semibold text-ink" title={usuario.nombre}>{usuario.nombre}</p>
                           <p className="truncate text-xs text-muted">
                             @{usuario.login}
                             {usuario.email ? ` · ${usuario.email}` : ""}
@@ -146,7 +147,7 @@ export function UsuariosAdmin({
                       )}
                     </td>
                     {puedeGestionar && (
-                      <td className="px-5 py-3.5 text-right">
+                      <td className={`${CELDA_ACCIONES_FIJA_CLASS} py-3.5`}>
                         <BotonEditar
                           onClick={() => abrirEdicion(usuario.id)}
                           cargando={cargandoId === usuario.id}

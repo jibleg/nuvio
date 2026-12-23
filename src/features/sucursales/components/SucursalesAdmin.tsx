@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, MapPin, Pencil, Plus, Store } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { CELDA_ACCIONES_FIJA_CLASS, TABLA_CONTENEDOR_CLASS } from "@/components/ui/tabla";
 import { getPlan, type PlanKey } from "@/config/plans";
 import { SucursalActivoToggle } from "./SucursalActivoToggle";
 import { SucursalForm } from "./SucursalForm";
@@ -83,20 +84,20 @@ export function SucursalesAdmin({
         )}
       </div>
 
-      <div className="hidden overflow-hidden rounded-2xl border border-line bg-surface shadow-soft md:block">
-        <table className="w-full text-sm">
+      <div className={TABLA_CONTENEDOR_CLASS}>
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs font-semibold uppercase tracking-wide text-muted">
               <th className="px-5 py-3">Sucursal</th>
               <th className="px-5 py-3">Dirección</th>
               <th className="px-5 py-3">Contacto</th>
               <th className="px-5 py-3">Estado</th>
-              {puedeGestionar && <th className="px-5 py-3 text-right">Acciones</th>}
+              {puedeGestionar && <th className={`${CELDA_ACCIONES_FIJA_CLASS} py-3`}>Acciones</th>}
             </tr>
           </thead>
           <tbody>
             {sucursales.map((sucursal) => (
-              <tr key={sucursal.id} className="border-b border-line/60 last:border-0 hover:bg-cloud/50">
+              <tr key={sucursal.id} className="group border-b border-line/60 last:border-0 hover:bg-cloud/50">
                 <td className="px-5 py-3.5">
                   <div className="flex items-center gap-3">
                     <span
@@ -108,8 +109,8 @@ export function SucursalesAdmin({
                     >
                       <Store className="h-4 w-4" />
                     </span>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-ink">
+                    <div className="min-w-0 max-w-xs">
+                      <p className="truncate font-semibold text-ink" title={sucursal.nombreCorto ?? sucursal.nombreComercial}>
                         {sucursal.nombreCorto ?? sucursal.nombreComercial}
                       </p>
                       <div className="mt-0.5 flex flex-wrap gap-1">
@@ -132,9 +133,9 @@ export function SucursalesAdmin({
                 </td>
                 <td className="px-5 py-3.5 text-ink-soft">
                   {sucursal.calle || sucursal.ciudad ? (
-                    <span className="inline-flex items-start gap-1.5">
+                    <span className="flex max-w-[260px] items-start gap-1.5">
                       <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
-                      <span className="truncate">
+                      <span className="truncate" title={[sucursal.calle, sucursal.colonia, sucursal.ciudad].filter(Boolean).join(", ")}>
                         {[sucursal.calle, sucursal.colonia, sucursal.ciudad].filter(Boolean).join(", ")}
                         {sucursal.codigoPostal ? ` C.P. ${sucursal.codigoPostal}` : ""}
                       </span>
@@ -145,9 +146,13 @@ export function SucursalesAdmin({
                 </td>
                 <td className="px-5 py-3.5 text-ink-soft">
                   {sucursal.telefono || sucursal.email ? (
-                    <div className="text-xs">
-                      {sucursal.telefono && <p>{sucursal.telefono}</p>}
-                      {sucursal.email && <p className="truncate">{sucursal.email}</p>}
+                    <div className="max-w-[220px] text-xs">
+                      {sucursal.telefono && <p className="truncate">{sucursal.telefono}</p>}
+                      {sucursal.email && (
+                        <p className="truncate" title={sucursal.email}>
+                          {sucursal.email}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <span className="text-xs text-muted">—</span>
@@ -169,7 +174,7 @@ export function SucursalesAdmin({
                   )}
                 </td>
                 {puedeGestionar && (
-                  <td className="px-5 py-3.5 text-right">
+                  <td className={`${CELDA_ACCIONES_FIJA_CLASS} py-3.5`}>
                     <button
                       type="button"
                       onClick={() => abrirEdicion(sucursal.id)}

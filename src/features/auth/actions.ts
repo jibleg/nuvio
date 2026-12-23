@@ -60,7 +60,7 @@ export async function loginAction(
   });
   await setSessionCookie(token);
 
-  redirect(ROUTES.dashboard);
+  redirect(ROUTES.inicio);
 }
 
 export async function logoutAction(): Promise<void> {

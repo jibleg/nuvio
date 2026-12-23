@@ -19,6 +19,8 @@ export type AppModulo = {
   homeHref: string;
   /** false = aún no construido ("próximamente"). */
   disponible: boolean;
+  /** Degradado Tailwind del icono del módulo en la columna de módulos (identifica el módulo de un vistazo). */
+  acento: string;
 };
 
 export const APP_MODULOS: AppModulo[] = [
@@ -29,6 +31,7 @@ export const APP_MODULOS: AppModulo[] = [
     icon: "shield",
     homeHref: "/administracion",
     disponible: true,
+    acento: "from-sky-400 to-brand-600",
   },
   {
     key: "facturacion",
@@ -37,6 +40,7 @@ export const APP_MODULOS: AppModulo[] = [
     icon: "file-text",
     homeHref: "/facturacion",
     disponible: true,
+    acento: "from-brand-400 to-aurora-500",
   },
   {
     key: "pos",
@@ -45,6 +49,7 @@ export const APP_MODULOS: AppModulo[] = [
     icon: "shopping-cart",
     homeHref: "/pos",
     disponible: false,
+    acento: "from-sunrise-300 to-sunrise-500",
   },
   {
     key: "inventario",
@@ -53,6 +58,7 @@ export const APP_MODULOS: AppModulo[] = [
     icon: "package",
     homeHref: "/inventario",
     disponible: false,
+    acento: "from-aurora-400 to-brand-700",
   },
 ];
 
@@ -60,6 +66,11 @@ const PORKEY = new Map(APP_MODULOS.map((modulo) => [modulo.key, modulo]));
 
 export function getModulo(key: string): AppModulo | undefined {
   return PORKEY.get(key as ModuloKey);
+}
+
+/** ¿La ruta pertenece a un módulo? (ahí la barra superior la pinta el propio `ModuleShell`). */
+export function esRutaDeModulo(pathname: string): boolean {
+  return APP_MODULOS.some((modulo) => pathname === modulo.homeHref || pathname.startsWith(`${modulo.homeHref}/`));
 }
 
 /** Resuelve claves de módulo a sus definiciones, en el orden del registro. */

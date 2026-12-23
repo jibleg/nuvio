@@ -1,11 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryProvider } from "@/components/providers/QueryProvider";
 import { RefreshOnFocus } from "@/components/providers/RefreshOnFocus";
-import {
-  DashboardHeader,
-  SessionProvider,
-  requireSession,
-} from "@/features/auth";
+import { HeaderGeneral, SessionProvider, requireSession } from "@/features/auth";
 
 /**
  * Shell del área autenticada. Valida la sesión contra la BD, expone su contexto
@@ -23,7 +19,7 @@ export default async function DashboardLayout({
       <SessionProvider value={session}>
         <RefreshOnFocus />
         <div className="min-h-dvh bg-paper text-ink">
-          <DashboardHeader />
+          <HeaderGeneral />
           <main>{children}</main>
         </div>
       </SessionProvider>

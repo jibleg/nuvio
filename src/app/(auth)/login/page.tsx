@@ -8,7 +8,7 @@ export const metadata = {
 
 export default async function LoginPage() {
   const session = await getCurrentSessionContext();
-  if (session) redirect(ROUTES.dashboard);
+  if (session) redirect(ROUTES.inicio);
 
   return <LoginScreen />;
 }

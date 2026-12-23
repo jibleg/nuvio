@@ -6,6 +6,7 @@ import { slugFromHost } from "@/lib/tenant/host";
 /** Prefijos del área autenticada (requieren cookie de sesión). */
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/inicio",
   "/administracion",
   "/facturacion",
   "/pos",

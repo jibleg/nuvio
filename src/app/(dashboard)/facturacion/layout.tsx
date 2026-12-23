@@ -26,26 +26,19 @@ export default async function FacturacionLayout({
     { label: "Resumen", href: ROUTES.facturacion, icon: "home", accent: "brand", exact: true },
   ];
   if (hasPermission(session.permisos, "facturas.write")) {
-    items.push({ label: "Facturar", href: ROUTES.facturar, icon: "file-pen", accent: "brand" });
+    items.push({ label: "Facturación", href: ROUTES.facturar, icon: "file-pen", accent: "brand" });
   }
   items.push(
-    { label: "Consultar facturas", href: ROUTES.consultarFacturas, icon: "search", accent: "brand" },
-    { label: "Complementos de pago", href: `${ROUTES.facturacion}/pagos`, icon: "credit-card", accent: "brand" },
+    { label: "Consultas", href: ROUTES.consultarFacturas, icon: "search", accent: "brand" },
+    { label: "Complementos", href: `${ROUTES.facturacion}/pagos`, icon: "credit-card", accent: "brand" },
   );
   if (hasPermission(session.permisos, PRODUCTOS_VIEW)) {
     items.push({ label: "Productos y servicios", href: ROUTES.productosServicios, icon: "package", accent: "brand" });
   }
 
   return (
-    <>
-      {modoPrueba && <ModoPruebaBanner />}
-      <ModuleShell
-        titulo="Facturación"
-        icon="file-text"
-        items={items}
-      >
-        {children}
-      </ModuleShell>
-    </>
+    <ModuleShell titulo="Facturación" icon="file-text" items={items} aviso={modoPrueba ? <ModoPruebaBanner /> : null}>
+      {children}
+    </ModuleShell>
   );
 }

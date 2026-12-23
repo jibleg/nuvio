@@ -9,4 +9,5 @@ export { loginAction, logoutAction, switchEmpresaAction } from "./actions";
 export { SessionProvider, useSession } from "./components/SessionProvider";
 export { LoginScreen } from "./components/LoginScreen";
 export { DashboardHeader } from "./components/DashboardHeader";
+export { HeaderGeneral } from "./components/HeaderGeneral";
 export { Can } from "./components/Can";

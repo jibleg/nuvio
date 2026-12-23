@@ -1,30 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Ban,
   CheckCircle2,
-  FileCode2,
-  FileDown,
   FileText,
-  Mail,
-  MoreVertical,
+  Layers,
   Pencil,
-  RefreshCw,
   Search,
   Wallet,
 } from "lucide-react";
 import { ROUTES } from "@/config/routes";
+import { ButtonGroup, type ButtonGroupOption } from "@/components/ui/ButtonGroup";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { DateField, FECHA_MINIMA_OPERACION, todayISO } from "@/components/ui/DateField";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Paginacion } from "@/components/ui/Paginacion";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
+import { usePaginacion } from "@/hooks/usePaginacion";
 import type { FacturaListItem } from "../types";
-import { EnviarCorreoModal } from "./EnviarCorreoModal";
-import { RecurrirFacturaModal } from "./RecurrirFacturaModal";
+import { FacturaAccionesMenu } from "./FacturaAccionesMenu";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
@@ -60,42 +57,66 @@ const ICONO_POR_ESTADO: Record<FacturaListItem["estado"], typeof FileText> = {
 
 type Filtro = "todas" | FacturaListItem["estado"];
 
-const FILTROS: { value: Filtro; label: string }[] = [
-  { value: "todas", label: "Todas" },
-  { value: "borrador", label: "Borradores" },
-  { value: "timbrada", label: "Timbradas" },
-  { value: "cancelada", label: "Canceladas" },
+/** Mismos colores que las tarjetas de resumen, para que filtro y tarjeta se lean juntos. */
+const TAMANOS_PAGINA = [10, 20, 30] as const;
+
+const FILTROS: Omit<ButtonGroupOption<Filtro>, "count">[] = [
+  { value: "todas", label: "Todas", icon: Layers, accent: "from-brand-400 to-aurora-500", tint: "text-brand-500" },
+  { value: "borrador", label: "Borradores", icon: Pencil, accent: "from-sky-soft to-brand-400", tint: "text-sky-500" },
+  { value: "timbrada", label: "Timbradas", icon: CheckCircle2, accent: "from-emerald-400 to-brand-500", tint: "text-emerald-500" },
+  { value: "cancelada", label: "Canceladas", icon: Ban, accent: "from-slate-400 to-slate-500", tint: "text-slate-400" },
 ];
 
 export function FacturasListado({
   facturas,
   puedeGestionar,
+  rangoInicial,
 }: {
   facturas: FacturaListItem[];
   puedeGestionar: boolean;
+  /** Periodo con el que abre la consulta (`AAAA-MM-DD`); "Limpiar" en cada fecha lo quita. */
+  rangoInicial: { desde: string; hasta: string };
 }) {
   const [busqueda, setBusqueda] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
-  const [desde, setDesde] = useState("");
-  const [hasta, setHasta] = useState("");
+  const [desde, setDesde] = useState(rangoInicial.desde);
+  const [hasta, setHasta] = useState(rangoInicial.hasta);
+
+  // Los borradores no tienen fecha de timbrado: siguen a la vista sea cual sea el
+  // periodo, porque son trabajo pendiente. Tarjetas y contadores siguen al periodo.
+  const enPeriodo = useMemo(
+    () =>
+      facturas.filter((f) => {
+        if (!f.fechaTimbrado) return f.estado === "borrador" || (!desde && !hasta);
+        if (desde && f.fechaTimbrado < desde) return false;
+        if (hasta && f.fechaTimbrado > `${hasta}T23:59:59`) return false;
+        return true;
+      }),
+    [facturas, desde, hasta],
+  );
 
   const resumen = useMemo(() => {
-    const timbradas = facturas.filter((f) => f.estado === "timbrada");
+    const timbradas = enPeriodo.filter((f) => f.estado === "timbrada");
     const facturado = timbradas.reduce((acc, f) => acc + (f.total ? Number(f.total) : 0), 0);
     return {
       timbradas: timbradas.length,
-      borradores: facturas.filter((f) => f.estado === "borrador").length,
-      canceladas: facturas.filter((f) => f.estado === "cancelada").length,
+      borradores: enPeriodo.filter((f) => f.estado === "borrador").length,
+      canceladas: enPeriodo.filter((f) => f.estado === "cancelada").length,
       facturado,
     };
-  }, [facturas]);
+  }, [enPeriodo]);
+
+  const conteoPorFiltro: Record<Filtro, number> = {
+    todas: enPeriodo.length,
+    borrador: resumen.borradores,
+    timbrada: resumen.timbradas,
+    cancelada: resumen.canceladas,
+  };
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return facturas.filter((f) => {
+    return enPeriodo.filter((f) => {
       if (filtro !== "todas" && f.estado !== filtro) return false;
-      if (desde && (!f.fechaTimbrado || f.fechaTimbrado < desde)) return false;
-      if (hasta && (!f.fechaTimbrado || f.fechaTimbrado > `${hasta}T23:59:59`)) return false;
       if (!q) return true;
       return (
         f.receptorNombre?.toLowerCase().includes(q) ||
@@ -103,7 +124,8 @@ export function FacturasListado({
         f.folioFiscal?.toLowerCase().includes(q)
       );
     });
-  }, [facturas, busqueda, filtro, desde, hasta]);
+  }, [enPeriodo, busqueda, filtro]);
+  const paginacion = usePaginacion(filtradas, TAMANOS_PAGINA);
 
   const columns: DataTableColumn<FacturaListItem>[] = [
     {
@@ -190,25 +212,16 @@ export function FacturasListado({
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          {FILTROS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setFiltro(f.value)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                filtro === f.value
-                  ? "bg-brand-700 text-white dark:bg-brand-600 dark:text-brand-950"
-                  : "border border-line text-ink-soft hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
+        <ButtonGroup
+          aria-label="Filtrar por estado"
+          value={filtro}
+          onChange={setFiltro}
+          options={FILTROS.map((f) => ({ ...f, count: conteoPorFiltro[f.value] }))}
+        />
         <div className="flex items-center gap-2 text-sm text-muted">
           <DateField
             size="sm"
+            className="h-10"
             value={desde}
             onChange={setDesde}
             min={FECHA_MINIMA_OPERACION}
@@ -218,6 +231,7 @@ export function FacturasListado({
           <span>—</span>
           <DateField
             size="sm"
+            className="h-10"
             value={hasta}
             onChange={setHasta}
             min={FECHA_MINIMA_OPERACION}
@@ -229,7 +243,7 @@ export function FacturasListado({
 
       <DataTable
         columns={columns}
-        data={filtradas}
+        data={paginacion.visibles}
         getRowKey={(f) => f.id}
         emptyState={
           <EmptyState
@@ -243,166 +257,7 @@ export function FacturasListado({
           />
         }
       />
-    </div>
-  );
-}
-
-const MENU_WIDTH_PX = 208; // w-52
-const MENU_HEIGHT_ESTIMATE_PX = 200;
-
-/**
- * Descargar XML, enviar por correo y recurrir requieren la factura ya
- * timbrada (el propio endpoint de XML y los use cases lo exigen); descargar
- * PDF sí funciona sobre un borrador. Enviar y recurrir además requieren
- * permiso de gestión, igual que antes.
- *
- * El panel se renderiza en un portal a `document.body` (mismo patrón que
- * `SearchableSelect`): dentro de la fila quedaba recortado por el
- * `overflow-hidden`/`overflow-x-auto` de `DataTable`, sin importar el
- * z-index — y ese recorte es intencional ahí para las esquinas redondeadas
- * de la tabla, así que no se toca ese componente compartido.
- */
-function FacturaAccionesMenu({ factura, puedeGestionar }: { factura: FacturaListItem; puedeGestionar: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [posicion, setPosicion] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const [correoAbierto, setCorreoAbierto] = useState(false);
-  const [recurrirAbierto, setRecurrirAbierto] = useState(false);
-  const disparadorRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => setMounted(true), []);
-
-  useEffect(() => {
-    if (!open) return;
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (disparadorRef.current?.contains(target)) return;
-      if (panelRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    // Cierra en scroll (fuera del propio panel) en vez de reposicionar: el
-    // panel es `position: fixed` con coordenadas calculadas al abrir, así
-    // que si la fila se desplaza (scroll de la tabla o de la página) queda
-    // desalineado si no se cierra.
-    const onScroll = (e: Event) => {
-      if (panelRef.current?.contains(e.target as Node)) return;
-      setOpen(false);
-    };
-    document.addEventListener("mousedown", onClick);
-    document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", onScroll, true);
-    return () => {
-      document.removeEventListener("mousedown", onClick);
-      document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", onScroll, true);
-    };
-  }, [open]);
-
-  const toggleOpen = () => {
-    if (!open && disparadorRef.current) {
-      const rect = disparadorRef.current.getBoundingClientRect();
-      const espacioAbajo = window.innerHeight - rect.bottom;
-      const abrirHaciaArriba = espacioAbajo < MENU_HEIGHT_ESTIMATE_PX;
-      setPosicion({
-        left: Math.max(8, rect.right - MENU_WIDTH_PX),
-        top: abrirHaciaArriba ? undefined : rect.bottom + 4,
-        bottom: abrirHaciaArriba ? window.innerHeight - rect.top + 4 : undefined,
-      });
-    }
-    setOpen((v) => !v);
-  };
-
-  const puedeXmlCorreo = factura.estado !== "borrador";
-  const puedeRecurrir = puedeGestionar && factura.estado === "timbrada";
-  const puedeCorreo = puedeGestionar && puedeXmlCorreo;
-
-  return (
-    <div className="relative inline-block text-left">
-      <button
-        ref={disparadorRef}
-        type="button"
-        onClick={toggleOpen}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Acciones"
-        className="grid h-8 w-8 place-items-center rounded-full border border-line text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 disabled:opacity-60 dark:hover:text-brand-300"
-      >
-        <MoreVertical className="h-4 w-4" />
-      </button>
-
-      {open &&
-        mounted &&
-        posicion &&
-        createPortal(
-          <div
-            ref={panelRef}
-            role="menu"
-            style={{ position: "fixed", left: posicion.left, top: posicion.top, bottom: posicion.bottom }}
-            className="z-[110] w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-glow"
-          >
-            {puedeCorreo && (
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setOpen(false);
-                  setCorreoAbierto(true);
-                }}
-                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
-              >
-                <Mail className="h-4 w-4 text-muted" />
-                Enviar por correo
-              </button>
-            )}
-            <div className={puedeCorreo ? "border-t border-line" : undefined}>
-              <a
-                href={`${ROUTES.facturacion}/${factura.id}/pdf`}
-                download
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
-              >
-                <FileDown className="h-4 w-4 text-muted" />
-                Descargar PDF
-              </a>
-              {puedeXmlCorreo && (
-                <a
-                  href={`${ROUTES.facturacion}/${factura.id}/xml`}
-                  download
-                  role="menuitem"
-                  onClick={() => setOpen(false)}
-                  className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
-                >
-                  <FileCode2 className="h-4 w-4 text-muted" />
-                  Descargar XML
-                </a>
-              )}
-            </div>
-            {puedeRecurrir && (
-              <div className="border-t border-line">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setOpen(false);
-                    setRecurrirAbierto(true);
-                  }}
-                  title="Crea una nueva factura independiente con los mismos datos, para el siguiente periodo"
-                  className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-brand-700 transition-colors hover:bg-brand-500/10 dark:text-brand-300"
-                >
-                  <RefreshCw className="h-4 w-4" />
-                  Recurrir factura
-                </button>
-              </div>
-            )}
-          </div>,
-          document.body,
-        )}
-
-      <EnviarCorreoModal open={correoAbierto} idFactura={factura.id} onClose={() => setCorreoAbierto(false)} />
-      <RecurrirFacturaModal open={recurrirAbierto} idFactura={factura.id} onClose={() => setRecurrirAbierto(false)} />
+      <Paginacion paginacion={paginacion} unidad="facturas" />
     </div>
   );
 }

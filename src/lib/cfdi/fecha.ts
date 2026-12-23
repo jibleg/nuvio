@@ -39,6 +39,11 @@ export function ahoraCfdi(): FechaHoraCfdi {
   };
 }
 
+/** Hoy en México como `AAAA-MM-DD` (la zona de `fechaTimbrado`), aunque el servidor esté en UTC. */
+export function hoyMexico(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(new Date());
+}
+
 /** `Fecha` del comprobante en el formato `AAAA-MM-DDTHH:MM:SS` que exige el XML. */
 export function fechaCfdi(stamp: FechaHoraCfdi): string {
   const f = String(stamp.fecha);

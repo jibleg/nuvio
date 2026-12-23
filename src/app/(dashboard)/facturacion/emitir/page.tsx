@@ -1,4 +1,5 @@
 import { requirePermission } from "@/features/auth";
+import { hoyMexico } from "@/lib/cfdi/fecha";
 import { getFacturasList } from "@/features/facturacion";
 import { FacturarPanel } from "@/features/facturacion/components/FacturarPanel";
 import { TimbradasRecientes } from "@/features/facturacion/components/TimbradasRecientes";
@@ -9,7 +10,7 @@ const RECIENTES = 8;
 
 /** `fechaTimbrado` es hora local de México: el mes en curso se toma en esa misma zona, no en la del servidor. */
 function mesActualMexico(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(new Date()).slice(0, 7);
+  return hoyMexico().slice(0, 7);
 }
 
 export default async function FacturarPage() {
@@ -31,7 +32,7 @@ export default async function FacturarPage() {
       </div>
 
       <FacturarPanel prefacturas={prefacturas} timbradasMes={timbradasMes} />
-      <TimbradasRecientes facturas={timbradas.slice(0, RECIENTES)} />
+      <TimbradasRecientes facturas={timbradas.slice(0, RECIENTES)} puedeGestionar={session.permisos.includes("facturas.write")} />
     </div>
   );
 }

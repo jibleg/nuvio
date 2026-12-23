@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, FileCode2, FileDown } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { ROUTES } from "@/config/routes";
 import type { FacturaListItem } from "../types";
+import { FacturaAccionesMenu } from "./FacturaAccionesMenu";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
@@ -13,11 +14,14 @@ function formatoFecha(fechaTimbrado: string): string {
   return `${dia}/${mes}/${anio} ${hora?.slice(0, 5) ?? ""}`;
 }
 
-const enlaceClass =
-  "grid h-7 w-7 place-items-center rounded-full text-muted transition-colors hover:bg-cloud hover:text-brand-700 dark:hover:text-brand-300";
-
-/** Últimas facturas timbradas, con descarga directa — el historial completo vive en "Consultar facturas". */
-export function TimbradasRecientes({ facturas }: { facturas: FacturaListItem[] }) {
+/** Últimas facturas timbradas, con su menú de acciones (correo y descargas) — el historial completo vive en "Consultas". */
+export function TimbradasRecientes({
+  facturas,
+  puedeGestionar,
+}: {
+  facturas: FacturaListItem[];
+  puedeGestionar: boolean;
+}) {
   return (
     <Card
       title="Timbradas recientemente"
@@ -50,12 +54,7 @@ export function TimbradasRecientes({ facturas }: { facturas: FacturaListItem[] }
               <span className="shrink-0 text-sm font-semibold tabular-nums text-ink">
                 {f.total ? formatoMoneda.format(Number(f.total)) : "—"}
               </span>
-              <a href={`${ROUTES.facturacion}/${f.id}/pdf`} download className={enlaceClass} title="Descargar PDF" aria-label="Descargar PDF">
-                <FileDown className="h-3.5 w-3.5" />
-              </a>
-              <a href={`${ROUTES.facturacion}/${f.id}/xml`} download className={enlaceClass} title="Descargar XML" aria-label="Descargar XML">
-                <FileCode2 className="h-3.5 w-3.5" />
-              </a>
+              <FacturaAccionesMenu factura={f} puedeGestionar={puedeGestionar} conRecurrir={false} />
             </li>
           ))}
         </ul>

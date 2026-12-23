@@ -10,12 +10,11 @@ import { createSucursalUseCase } from "./use-cases/create-sucursal";
 import { updateSucursalUseCase } from "./use-cases/update-sucursal";
 import { getLogoMeta, setActivo, setAmbienteTimbrado, setLogo } from "./repositories/sucursales-repository";
 import type { AmbienteFacturacion, LogoDetalle, LogoMutationResult, SucursalDetalle } from "./types";
+import { validarLogo } from "./logo-reglas";
 
 const VIEW = "empresas.acceso";
 const MANAGE = "empresas.write";
 
-const TIPOS_LOGO_PERMITIDOS = new Set(["image/png", "image/jpeg"]);
-const TAMANO_MAXIMO_LOGO = 2 * 1024 * 1024;
 
 export type SucursalActionResult = { error: string };
 
@@ -102,12 +101,8 @@ export async function subirLogoAction(idEmpresa: number, formData: FormData): Pr
 
   const archivo = formData.get("logo");
   if (!(archivo instanceof File)) return { ok: false, error: "Selecciona una imagen." };
-  if (!TIPOS_LOGO_PERMITIDOS.has(archivo.type)) {
-    return { ok: false, error: "El logo debe ser una imagen PNG o JPG." };
-  }
-  if (archivo.size > TAMANO_MAXIMO_LOGO) {
-    return { ok: false, error: "El logo no debe pesar más de 2 MB." };
-  }
+  const invalido = validarLogo(archivo);
+  if (invalido) return { ok: false, error: invalido };
 
   await setLogo(idEmpresa, session.cliente.id, {
     data: Buffer.from(await archivo.arrayBuffer()),

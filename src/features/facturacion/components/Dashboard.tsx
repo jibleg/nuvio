@@ -130,7 +130,7 @@ export function Dashboard({
       {puedeGestionar && (
         <div className="flex flex-wrap gap-3">
           <Link
-            href={`${ROUTES.facturacion}/nueva`}
+            href={ROUTES.nuevaFactura}
             className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
           >
             <Plus className="h-4 w-4" />
@@ -144,7 +144,7 @@ export function Dashboard({
             Registrar pago
           </Link>
           <Link
-            href={`${ROUTES.facturacion}/consultar`}
+            href={ROUTES.consultarFacturas}
             className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
           >
             <FileText className="h-4 w-4" />

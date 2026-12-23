@@ -12,7 +12,6 @@ import {
   Mail,
   MoreVertical,
   Pencil,
-  Plus,
   RefreshCw,
   Search,
   Wallet,
@@ -188,15 +187,6 @@ export function FacturasListado({
             className="w-full rounded-full border border-line bg-surface py-2.5 pl-10 pr-4 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-brand-400"
           />
         </div>
-        {puedeGestionar && (
-          <Link
-            href={`${ROUTES.facturacion}/nueva`}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
-          >
-            <Plus className="h-4 w-4" />
-            Nueva factura
-          </Link>
-        )}
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

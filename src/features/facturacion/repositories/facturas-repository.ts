@@ -60,14 +60,41 @@ const listSelect = {
  * `../types`) son otra fila de esta misma tabla y tienen su propio listado
  * (`pagos-repository`), no deben mezclarse aquí.
  */
+/**
+ * Total de un borrador calculado de sus conceptos vivos (importe + IVA ya
+ * redondeado por concepto, igual que al timbrar): `factura.importe` solo se
+ * escribe al timbrar.
+ */
+const totalBorradorSql = sql<string | null>`(
+  select sum(c.importe_concepto) + coalesce((
+    select sum(ci.importe_impuesto)
+    from cfdi.concepto_impuestos ci
+    join cfdi.concepto c2 on c2.cve_concepto = ci.cve_concepto
+    where c2.cve_factura = ${factura.id} and c2.activo = 1 and ci.activo = 1
+  ), 0)
+  from cfdi.concepto c
+  where c.cve_factura = ${factura.id} and c.activo = 1
+)`;
+
 export async function listFacturas(idCliente: number): Promise<FacturaListItem[]> {
   const rows = await db
-    .select(listSelect)
+    .select({
+      ...listSelect,
+      emisorRazonSocial: empresas.razonSocial,
+      emisorNombreComercial: empresas.nombreComercial,
+      emisorRfcVivo: empresas.rfc,
+      receptorRazonSocial: contactosFacturacion.razonSocial,
+      receptorRfcVivo: contactosFacturacion.rfc,
+      totalBorrador: sql<string | null>`case when ${factura.importe} is null then ${totalBorradorSql} end`,
+    })
     .from(factura)
     .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
+    .leftJoin(contactosFacturacion, eq(contactosFacturacion.id, factura.idContactoFacturacion))
     .where(and(eq(empresas.idCliente, idCliente), eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO)))
     .orderBy(desc(factura.id));
 
+  // Emisor, receptor y total son snapshots que se escriben al timbrar; un
+  // borrador aún no los tiene, así que se muestran sus datos vivos.
   return rows.map((r) => ({
     id: r.id,
     estado: toEstado(r.tipoFactura, r.estatusCancelacion),
@@ -75,11 +102,11 @@ export async function listFacturas(idCliente: number): Promise<FacturaListItem[]
     serie: r.serie,
     folio: r.folio,
     folioFiscal: r.folioFiscal,
-    emisorNombre: r.emisorNombreCol,
-    emisorRfc: r.emisorRfcCol,
-    receptorNombre: r.nombreCol,
-    receptorRfc: r.rfcCol,
-    total: r.importe,
+    emisorNombre: r.emisorNombreCol ?? r.emisorRazonSocial ?? r.emisorNombreComercial,
+    emisorRfc: r.emisorRfcCol ?? r.emisorRfcVivo,
+    receptorNombre: r.nombreCol ?? r.receptorRazonSocial,
+    receptorRfc: r.rfcCol ?? r.receptorRfcVivo,
+    total: r.importe ?? r.totalBorrador,
     fechaTimbrado: r.fechaTimbrado,
   }));
 }

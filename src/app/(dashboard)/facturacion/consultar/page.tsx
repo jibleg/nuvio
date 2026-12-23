@@ -11,8 +11,8 @@ export default async function ConsultarFacturasPage() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">Facturación</h1>
-        <p className="mt-1 text-sm text-muted">Emite y consulta tus facturas CFDI 4.0.</p>
+        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink">Consultar facturas</h1>
+        <p className="mt-1 text-sm text-muted">Busca y consulta todas tus facturas CFDI 4.0.</p>
       </div>
 
       <FacturasListado facturas={facturas} puedeGestionar={puedeGestionar} />

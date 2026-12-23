@@ -19,6 +19,10 @@ export const ROUTES = {
 
   // Otros módulos (portal)
   facturacion: "/facturacion",
+  /** Bandeja de trabajo: prefacturas (borradores), timbrado y alta de facturas. */
+  facturar: "/facturacion/emitir",
+  nuevaFactura: "/facturacion/emitir/nueva",
+  consultarFacturas: "/facturacion/consultar",
   productosServicios: "/facturacion/productos",
   pos: "/pos",
   inventario: "/inventario",

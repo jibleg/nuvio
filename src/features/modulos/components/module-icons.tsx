@@ -1,5 +1,6 @@
 import {
   CreditCard,
+  FilePen,
   FileText,
   Handshake,
   Home,
@@ -20,6 +21,7 @@ import {
 const ICONS: Record<string, LucideIcon> = {
   shield: Shield,
   "file-text": FileText,
+  "file-pen": FilePen,
   "shopping-cart": ShoppingCart,
   package: Package,
   home: Home,

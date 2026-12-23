@@ -52,10 +52,11 @@ const MANAGE = "facturas.write";
 
 export type FacturaActionResult = { error: string };
 
-/** El home del módulo (dashboard) y el listado viven en rutas distintas; una mutación de factura afecta a ambas. */
+/** Resumen, Consultar y Facturar viven en rutas distintas; una mutación de factura afecta a las tres. */
 function revalidarFacturacion(): void {
   revalidatePath(ROUTES.facturacion);
-  revalidatePath(`${ROUTES.facturacion}/consultar`);
+  revalidatePath(ROUTES.consultarFacturas);
+  revalidatePath(ROUTES.facturar);
 }
 
 export async function getFacturaDetalleAction(id: number): Promise<FacturaDetalle | null> {

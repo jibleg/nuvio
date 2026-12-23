@@ -7,8 +7,6 @@ export const ROUTES = {
   login: "/login",
   /** Portal de módulos (launcher tras iniciar sesión). */
   dashboard: "/dashboard",
-  /** Tras iniciar sesión: entra al último módulo usado o, sin memoria, al portal. */
-  inicio: "/inicio",
   noAutorizado: "/no-autorizado",
   perfil: "/perfil",
 

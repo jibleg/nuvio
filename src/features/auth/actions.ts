@@ -11,21 +11,28 @@ import {
 } from "@/lib/auth/session-cookie";
 import { hashSessionToken } from "@/lib/auth/tokens";
 import { usuarioTieneAccesoAEmpresa } from "@/features/empresas";
+import { findModuloKeysByCliente, findModuloKeysByUsuario } from "@/features/modulos";
 import { getCurrentTenant } from "@/features/tenant";
 import { loginSchema, type LoginInput } from "./schemas";
 import { authenticateUser } from "./use-cases/authenticate-user";
 import { startSession } from "./use-cases/start-session";
+import { resolverDestinoInicio } from "./use-cases/resolver-destino-inicio";
 import {
   actualizarEmpresaActiva,
   findSesionVigenteConUsuario,
   revocarSesion,
 } from "./repositories/sesiones-repository";
 
-export type LoginActionResult = { error: string };
+/**
+ * El destino se devuelve en vez de `redirect()`: tras un Server Action, Next
+ * pide la página destino por dentro contra el origen interno del servidor
+ * (`localhost`/`127.0.0.1`), sin el subdominio del tenant, así que la sesión
+ * recién creada no valida y el navegador recibía otra vez /login. El
+ * formulario navega con el dominio y las cookies reales del navegador.
+ */
+export type LoginActionResult = { error: string } | { destino: string };
 
-export async function loginAction(
-  input: LoginInput,
-): Promise<LoginActionResult | void> {
+export async function loginAction(input: LoginInput): Promise<LoginActionResult> {
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { error: "Datos inválidos." };
 
@@ -60,7 +67,13 @@ export async function loginAction(
   });
   await setSessionCookie(token);
 
-  redirect(ROUTES.inicio);
+  // Mismo criterio que la sesión: módulos del usuario que el cliente tenga licenciados.
+  const [modulosUsuario, modulosCliente] = await Promise.all([
+    findModuloKeysByUsuario(result.usuarioId),
+    findModuloKeysByCliente(tenant.id),
+  ]);
+  const modulos = modulosUsuario.filter((key) => modulosCliente.includes(key));
+  return { destino: await resolverDestinoInicio(result.usuarioId, modulos) };
 }
 
 export async function logoutAction(): Promise<void> {

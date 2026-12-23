@@ -27,12 +27,22 @@ export function LoginForm() {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isPending, startTransition] = useTransition();
+  const [navegando, setNavegando] = useState(false);
+  const enviando = isPending || navegando;
 
   const onSubmit = (values: LoginInput) => {
     setServerError(null);
     startTransition(async () => {
       const result = await loginAction(values);
-      if (result?.error) setServerError(result.error);
+      if ("error" in result) {
+        setServerError(result.error);
+        return;
+      }
+      // Navegación completa (no del router): el destino se carga con el dominio
+      // del tenant y la cookie de sesión recién guardada. El botón sigue en
+      // "cargando" hasta que la nueva página reemplaza a esta.
+      setNavegando(true);
+      window.location.assign(result.destino);
     });
   };
 
@@ -108,7 +118,7 @@ export function LoginForm() {
 
       <motion.button
         type="submit"
-        disabled={isPending}
+        disabled={enviando}
         whileHover={{ y: -2 }}
         whileTap={{ scale: 0.98 }}
         transition={{ type: "spring", stiffness: 400, damping: 22 }}
@@ -118,7 +128,7 @@ export function LoginForm() {
           <span className="ring-shimmer absolute inset-0 opacity-60" />
         </span>
         <span className="relative z-10 inline-flex items-center gap-2">
-          {isPending ? (
+          {enviando ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
               Entrando…

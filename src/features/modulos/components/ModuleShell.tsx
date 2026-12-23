@@ -96,7 +96,7 @@ export function ModuleShell({
 
   const moduloKey = pathname.split("/")[1];
 
-  // Recordar el módulo para entrar directo a él en el próximo inicio de sesión (ver `/inicio`).
+  // Recordar el módulo para entrar directo a él en el próximo inicio de sesión (ver `resolverDestinoInicio`).
   useEffect(() => {
     if (!moduloKey) return;
     const valor = encodeURIComponent(codificarUltimoModulo(usuario.id, moduloKey));

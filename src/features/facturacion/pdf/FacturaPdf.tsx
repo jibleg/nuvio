@@ -3,7 +3,8 @@ import type { DatosTimbre } from "@/lib/cfdi/tfd";
 import { env } from "@/lib/env";
 import { cantidadEnLetras } from "@/lib/cfdi/numero-a-letras";
 import type { FacturaDetalle } from "../types";
-import { NUVIO_HORIZONTAL_DATA_URL, NUVIO_ICON_DATA_URL } from "./nuvio-assets";
+import { NUVIO_ICON_DATA_URL } from "./nuvio-assets";
+import { EncabezadoContinuacion, ESPACIO_PIE, PiePagina, ReservaBanner } from "./paginacion";
 
 const BRAND_700 = "#15808d";
 const AURORA_500 = "#58ced5";
@@ -28,7 +29,7 @@ export type DatosFiscalesPdf = {
 };
 
 const styles = StyleSheet.create({
-  page: { fontSize: 9, color: INK, fontFamily: "Helvetica" },
+  page: { fontSize: 9, color: INK, fontFamily: "Helvetica", paddingBottom: ESPACIO_PIE },
   hero: {
     backgroundColor: BRAND_700,
     paddingHorizontal: 32,
@@ -39,6 +40,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-start",
   },
   heroAcento: { height: 4, backgroundColor: AURORA_500 },
+  separadorHero: { height: 20 },
   heroEmisor: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: 300 },
   heroLogoCarta: { backgroundColor: "#ffffff", borderRadius: 10, padding: 5 },
   heroLogo: { width: 30, height: 30, borderRadius: 6, objectFit: "contain" },
@@ -48,7 +50,8 @@ const styles = StyleSheet.create({
   heroTitulo: { fontSize: 11, fontWeight: 700, color: "#ffffff", letterSpacing: 0.5 },
   heroFolio: { fontSize: 7, color: "#e3f7f8", marginTop: 3, maxWidth: 220, textAlign: "right" },
   heroSerieFolio: { fontSize: 7, color: "#e3f7f8", marginTop: 2 },
-  body: { padding: 32, paddingTop: 20 },
+  /** Sin padding vertical: al partirse entre páginas dejaría huecos; el inferior lo pone la `Page`. */
+  body: { paddingHorizontal: 32 },
   bloque: { borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 10, marginBottom: 10 },
   filaBloques: { flexDirection: "row", gap: 10, alignItems: "stretch" },
   bloqueMitad: { flex: 1 },
@@ -84,13 +87,13 @@ const styles = StyleSheet.create({
     borderBottomColor: LINE,
     fontSize: 8,
   },
-  colDescripcion: { flex: 2.2 },
-  colClave: { flex: 0.9 },
-  colUnidad: { flex: 0.8 },
-  colCantidad: { flex: 0.6, textAlign: "right" },
-  colPrecio: { flex: 1, textAlign: "right" },
-  colImporte: { flex: 1, textAlign: "right" },
-  colIva: { flex: 0.9, textAlign: "right" },
+  colDescripcion: { flex: 1 },
+  colClave: { width: 44 },
+  colUnidad: { width: 32 },
+  colCantidad: { width: 30, textAlign: "right" },
+  colPrecio: { width: 60, textAlign: "right" },
+  colImporte: { width: 60, textAlign: "right" },
+  colIva: { width: 54, textAlign: "right" },
   filaTotales: { marginTop: 12, flexDirection: "row", gap: 16, alignItems: "flex-start" },
   letrasCol: { flex: 1 },
   letrasEtiqueta: { fontSize: 6.5, color: MUTED, textTransform: "uppercase" },
@@ -163,25 +166,15 @@ const styles = StyleSheet.create({
     letterSpacing: 6,
     transform: "rotate(-30deg)",
   },
-  promoAcento: { height: 4, backgroundColor: AURORA_500 },
-  promoHero: {
-    backgroundColor: BRAND_700,
-    paddingHorizontal: 32,
-    paddingVertical: 22,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 16,
-  },
-  promoTextos: { flex: 1 },
-  promoTitulo: { fontSize: 10, fontWeight: 700, color: "#ffffff" },
-  promoCuerpo: { fontSize: 7.5, color: "#e3f7f8", marginTop: 3, lineHeight: 1.4 },
-  promoCta: { fontSize: 7, fontWeight: 700, color: "#ffffff", marginTop: 6, letterSpacing: 0.3 },
-  promoLogoCarta: { backgroundColor: "#ffffff", borderRadius: 10, padding: 8, flexShrink: 0 },
-  promoLogo: { width: 76, height: 26, borderRadius: 4, objectFit: "contain" },
 });
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+
+/** Una fila indivisible más alta que la hoja se recortaría: solo esas (por saltos de línea; ~40 caracteres por renglón) pueden partirse. */
+function esDescripcionEnorme(descripcion: string): boolean {
+  const renglones = descripcion.split("\n").reduce((acc, linea) => acc + Math.max(1, Math.ceil(linea.length / 40)), 0);
+  return renglones > 45;
+}
 
 const TIPO_RELACION_LABEL: Record<string, string> = {
   "04": "04 - Sustitución de los CFDI previos",
@@ -193,34 +186,6 @@ function AvisoBorrador({ texto }: { texto: string }) {
     <View style={styles.avisoBorrador}>
       <Text style={styles.avisoBorradorTexto}>{texto}</Text>
     </View>
-  );
-}
-
-/**
- * Banner promocional de Nuvio: el receptor del CFDI también lo ve, así que
- * cada documento es un canal de adquisición (decisión del usuario). Va FUERA
- * del `body` con padding, a todo el ancho de la hoja — igual que el hero del
- * header — para que quede como un verdadero pie de página, no una tarjeta
- * flotando dentro del margen del contenido.
- */
-function PromoFooterNuvio() {
-  return (
-    <>
-      <View style={styles.promoAcento} />
-      <View style={styles.promoHero}>
-        <View style={styles.promoTextos}>
-          <Text style={styles.promoTitulo}>¿Administras un negocio? Conoce Nuvio.</Text>
-          <Text style={styles.promoCuerpo}>
-            Punto de venta, inventario, facturación CFDI 4.0 y contabilidad en una sola plataforma — rápida de
-            implementar y fácil de usar, para dedicar menos tiempo a la administración y más a crecer.
-          </Text>
-          <Text style={styles.promoCta}>nuvio.mx</Text>
-        </View>
-        <Link src={env.APP_URL} style={styles.promoLogoCarta}>
-          <Image style={styles.promoLogo} src={NUVIO_HORIZONTAL_DATA_URL} />
-        </Link>
-      </View>
-    </>
   );
 }
 
@@ -258,6 +223,16 @@ export function FacturaPdfDocument({
             PRUEBA
           </Text>
         )}
+        <EncabezadoContinuacion
+          emisorNombre={factura.emisorNombre}
+          emisorRfc={factura.emisorRfc}
+          titulo={esBorrador ? "FACTURA · BORRADOR" : esPrueba ? "FACTURA · PRUEBA" : "FACTURA · CFDI 4.0"}
+          detalle={
+            esBorrador
+              ? "Vista previa — sin folio fiscal"
+              : `Serie ${factura.serie ?? "—"} · Folio ${factura.folio ?? "—"} · ${factura.folioFiscal}`
+          }
+        />
         <View style={styles.hero}>
           <View style={styles.heroEmisor}>
             <Link src={env.APP_URL} style={styles.heroLogoCarta}>
@@ -293,6 +268,8 @@ export function FacturaPdfDocument({
             </Text>
           </View>
         )}
+
+        <View style={styles.separadorHero} />
 
         <View style={styles.body}>
           <View style={styles.filaBloques}>
@@ -343,31 +320,34 @@ export function FacturaPdfDocument({
             </View>
           </View>
 
-          <View style={styles.tablaHeader}>
-            <Text style={styles.colDescripcion}>Descripción</Text>
-            <Text style={styles.colClave}>Clave</Text>
-            <Text style={styles.colUnidad}>Unidad</Text>
-            <Text style={styles.colCantidad}>Cant.</Text>
-            <Text style={styles.colPrecio}>P. unitario</Text>
-            <Text style={styles.colImporte}>Importe</Text>
-            <Text style={styles.colIva}>IVA</Text>
+          {/* El encabezado de columnas se repite si la tabla continúa en otra página; ninguna fila se parte. */}
+          <View>
+            <View style={styles.tablaHeader} fixed>
+              <Text style={styles.colDescripcion}>Descripción</Text>
+              <Text style={styles.colClave}>Clave</Text>
+              <Text style={styles.colUnidad}>Unidad</Text>
+              <Text style={styles.colCantidad}>Cant.</Text>
+              <Text style={styles.colPrecio}>P. unitario</Text>
+              <Text style={styles.colImporte}>Importe</Text>
+              <Text style={styles.colIva}>IVA</Text>
+            </View>
+            {factura.conceptos.map((c, i) => {
+              const ivaConcepto = c.gravado ? Math.round(c.importe * 0.16 * 100) / 100 : null;
+              return (
+                <View key={i} style={styles.tablaFila} wrap={esDescripcionEnorme(c.descripcion)}>
+                  <Text style={styles.colDescripcion}>{c.descripcion}</Text>
+                  <Text style={styles.colClave}>{c.claveProdServ}</Text>
+                  <Text style={styles.colUnidad}>{c.claveUnidad}</Text>
+                  <Text style={styles.colCantidad}>{c.cantidad}</Text>
+                  <Text style={styles.colPrecio}>{formatoMoneda.format(c.valorUnitario)}</Text>
+                  <Text style={styles.colImporte}>{formatoMoneda.format(c.importe)}</Text>
+                  <Text style={styles.colIva}>{ivaConcepto !== null ? formatoMoneda.format(ivaConcepto) : "Exento"}</Text>
+                </View>
+              );
+            })}
           </View>
-          {factura.conceptos.map((c, i) => {
-            const ivaConcepto = c.gravado ? Math.round(c.importe * 0.16 * 100) / 100 : null;
-            return (
-              <View key={i} style={styles.tablaFila}>
-                <Text style={styles.colDescripcion}>{c.descripcion}</Text>
-                <Text style={styles.colClave}>{c.claveProdServ}</Text>
-                <Text style={styles.colUnidad}>{c.claveUnidad}</Text>
-                <Text style={styles.colCantidad}>{c.cantidad}</Text>
-                <Text style={styles.colPrecio}>{formatoMoneda.format(c.valorUnitario)}</Text>
-                <Text style={styles.colImporte}>{formatoMoneda.format(c.importe)}</Text>
-                <Text style={styles.colIva}>{ivaConcepto !== null ? formatoMoneda.format(ivaConcepto) : "Exento"}</Text>
-              </View>
-            );
-          })}
 
-          <View style={styles.filaTotales}>
+          <View style={styles.filaTotales} wrap={false}>
             <View style={styles.letrasCol}>
               <Text style={styles.letrasEtiqueta}>Cantidad con letras</Text>
               <Text style={styles.letrasValor}>{cantidadEnLetras(total)}</Text>
@@ -392,7 +372,7 @@ export function FacturaPdfDocument({
           </View>
 
           {factura.cfdiRelacionado && (
-            <View style={styles.relacionadoBloque}>
+            <View style={styles.relacionadoBloque} wrap={false}>
               <Text style={styles.etiqueta}>CFDI relacionado</Text>
               <View style={styles.filaDato}>
                 <Text style={styles.filaDatoEtiqueta}>Tipo de relación</Text>
@@ -407,55 +387,59 @@ export function FacturaPdfDocument({
             </View>
           )}
 
-          {esBorrador ? (
-            <View style={{ marginTop: 18 }}>
-              <AvisoBorrador texto="BORRADOR — vista previa sin validez fiscal. Este documento aún no ha sido timbrado ante el SAT." />
-            </View>
-          ) : (
-            <View style={styles.timbreCard}>
-              <Text style={styles.timbreTitulo}>Información del timbre fiscal</Text>
-              <View style={styles.timbreCuerpo}>
-                <View style={styles.timbreFilaSuperior}>
-                  {qrDataUrl && <Image style={styles.qr} src={qrDataUrl} />}
-                  <View style={styles.timbreDatos}>
-                    <View>
-                      <Text style={styles.timbreDatoEtiqueta}>Folio fiscal (UUID)</Text>
-                      <Text style={styles.timbreDatoValor}>{factura.folioFiscal}</Text>
-                    </View>
-                    <View>
-                      <Text style={styles.timbreDatoEtiqueta}>Fecha y hora de certificación</Text>
-                      <Text style={styles.timbreDatoValor}>{factura.fechaTimbrado ?? "—"}</Text>
-                    </View>
-                    <View>
-                      <Text style={styles.timbreDatoEtiqueta}>RFC del proveedor de certificación</Text>
-                      <Text style={styles.timbreDatoValor}>{timbre.rfcProvCertif ?? "—"}</Text>
-                    </View>
-                    <View>
-                      <Text style={styles.timbreDatoEtiqueta}>No. de serie del certificado del SAT</Text>
-                      <Text style={styles.timbreDatoValor}>{timbre.noCertificadoSat ?? "—"}</Text>
+          {/* Bloque indivisible: el timbre (QR, cadena y sellos) pasa completo a la página siguiente si no cabe. */}
+          <View wrap={false}>
+            {esBorrador ? (
+              <View style={{ marginTop: 18 }}>
+                <AvisoBorrador texto="BORRADOR — vista previa sin validez fiscal. Este documento aún no ha sido timbrado ante el SAT." />
+              </View>
+            ) : (
+              <View style={styles.timbreCard}>
+                <Text style={styles.timbreTitulo}>Información del timbre fiscal</Text>
+                <View style={styles.timbreCuerpo}>
+                  <View style={styles.timbreFilaSuperior}>
+                    {qrDataUrl && <Image style={styles.qr} src={qrDataUrl} />}
+                    <View style={styles.timbreDatos}>
+                      <View>
+                        <Text style={styles.timbreDatoEtiqueta}>Folio fiscal (UUID)</Text>
+                        <Text style={styles.timbreDatoValor}>{factura.folioFiscal}</Text>
+                      </View>
+                      <View>
+                        <Text style={styles.timbreDatoEtiqueta}>Fecha y hora de certificación</Text>
+                        <Text style={styles.timbreDatoValor}>{factura.fechaTimbrado ?? "—"}</Text>
+                      </View>
+                      <View>
+                        <Text style={styles.timbreDatoEtiqueta}>RFC del proveedor de certificación</Text>
+                        <Text style={styles.timbreDatoValor}>{timbre.rfcProvCertif ?? "—"}</Text>
+                      </View>
+                      <View>
+                        <Text style={styles.timbreDatoEtiqueta}>No. de serie del certificado del SAT</Text>
+                        <Text style={styles.timbreDatoValor}>{timbre.noCertificadoSat ?? "—"}</Text>
+                      </View>
                     </View>
                   </View>
+
+                  <Text style={styles.cadenaEtiqueta}>Cadena original del complemento de certificación digital del SAT</Text>
+                  <Text style={styles.cadenaValor}>{timbre.cadenaOriginal ?? "—"}</Text>
+
+                  <Text style={styles.cadenaEtiqueta}>Sello del comprobante fiscal digital</Text>
+                  <Text style={styles.cadenaValor}>{timbre.selloCfdi ?? "—"}</Text>
+
+                  <Text style={styles.cadenaEtiqueta}>Sello digital del SAT</Text>
+                  <Text style={styles.cadenaValor}>{timbre.selloSat ?? "—"}</Text>
                 </View>
-
-                <Text style={styles.cadenaEtiqueta}>Cadena original del complemento de certificación digital del SAT</Text>
-                <Text style={styles.cadenaValor}>{timbre.cadenaOriginal ?? "—"}</Text>
-
-                <Text style={styles.cadenaEtiqueta}>Sello del comprobante fiscal digital</Text>
-                <Text style={styles.cadenaValor}>{timbre.selloCfdi ?? "—"}</Text>
-
-                <Text style={styles.cadenaEtiqueta}>Sello digital del SAT</Text>
-                <Text style={styles.cadenaValor}>{timbre.selloSat ?? "—"}</Text>
               </View>
-            </View>
-          )}
+            )}
 
-          <Text style={styles.leyenda}>
-            {esBorrador ? "" : "Este documento es una representación impresa de un CFDI 4.0 · "}
-            Fecha de impresión: {fechaImpresion()}
-          </Text>
+            <Text style={styles.leyenda}>
+              {esBorrador ? "" : "Este documento es una representación impresa de un CFDI 4.0 · "}
+              Fecha de impresión: {fechaImpresion()}
+            </Text>
+            <ReservaBanner />
+          </View>
         </View>
 
-        <PromoFooterNuvio />
+        <PiePagina />
       </Page>
     </Document>
   );

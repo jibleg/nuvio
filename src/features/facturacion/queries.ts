@@ -8,6 +8,7 @@ import {
   type FacturadoDia,
   type ResumenFacturacion,
 } from "./repositories/dashboard-repository";
+import { getProgramacion, listSolicitudesCancelacion } from "./repositories/cancelaciones-repository";
 import { listEmisores } from "./repositories/emisor-repository";
 import {
   findFacturaPorFolioFiscal,
@@ -35,6 +36,8 @@ import type {
   PagoAplicado,
   PagoDetalle,
   PagoListItem,
+  ProgramacionCancelaciones,
+  SolicitudCancelacion,
 } from "./types";
 
 export function getFacturasList(idCliente: number): Promise<FacturaListItem[]> {
@@ -102,6 +105,16 @@ export function getClientesTop(idCliente: number, limite?: number, dias?: number
 
 export function getCuentasPorCobrar(idCliente: number): Promise<{ buckets: AntiguedadBucket[]; total: number }> {
   return getCuentasPorCobrarPorAntiguedad(idCliente);
+}
+
+// ---- Cancelaciones ----
+
+export function getSolicitudesCancelacion(idCliente: number): Promise<SolicitudCancelacion[]> {
+  return listSolicitudesCancelacion(idCliente);
+}
+
+export function getProgramacionCancelaciones(idCliente: number): Promise<ProgramacionCancelaciones> {
+  return getProgramacion(idCliente);
 }
 
 // ---- Paquete contable ----

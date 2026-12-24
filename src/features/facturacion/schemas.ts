@@ -40,3 +40,13 @@ export const borradorFormSchema = z.object({
   conceptos: z.array(conceptoSchema).min(1, "Agrega al menos un concepto"),
 });
 export type BorradorFormInput = z.input<typeof borradorFormSchema>;
+
+export const programacionCancelacionesSchema = z.object({
+  activo: z.boolean(),
+  hora: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Indica una hora válida."),
+  dias: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, "Elige al menos un día.")
+    .transform((dias) => [...new Set(dias)].sort()),
+});
+export type ProgramacionCancelacionesInput = z.input<typeof programacionCancelacionesSchema>;

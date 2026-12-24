@@ -50,3 +50,24 @@ export function fechaCfdi(stamp: FechaHoraCfdi): string {
   const h = String(stamp.hora).padStart(6, "0");
   return `${f.slice(0, 4)}-${f.slice(4, 6)}-${f.slice(6, 8)}T${h.slice(0, 2)}:${h.slice(2, 4)}:${h.slice(4, 6)}`;
 }
+
+export interface MomentoMexico {
+  /** `AAAA-MM-DD` */
+  dia: string;
+  /** `HH:MM` */
+  hora: string;
+  /** 0 = domingo … 6 = sábado. */
+  diaSemana: number;
+}
+
+/** Día, hora y día de la semana en México de un instante, para decidir si ya toca una tarea programada. */
+export function momentoMexico(instante: Date): MomentoMexico {
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: ZONA }).format(instante);
+  const hora = new Intl.DateTimeFormat("en-GB", {
+    timeZone: ZONA,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(instante);
+  return { dia, hora, diaSemana: new Date(`${dia}T12:00:00Z`).getUTCDay() };
+}

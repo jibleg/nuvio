@@ -41,24 +41,28 @@ export function Paginacion<T>({ paginacion, unidad = "registros" }: { paginacion
           </span>{" "}
           de {total} {unidad}
         </p>
-        <div role="group" aria-label="Por página" className="inline-flex rounded-xl border border-line bg-surface p-0.5">
-          {tamanos.map((t) => (
-            <button
-              key={t}
-              type="button"
-              aria-pressed={t === tamano}
-              onClick={() => setTamano(t)}
-              className={`${BOTON} h-7 ${
-                t === tamano
-                  ? "bg-gradient-to-br from-brand-400 to-aurora-500 text-white shadow-sm"
-                  : "text-ink-soft hover:bg-cloud"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        <span className="hidden text-xs sm:inline">por página</span>
+        {tamanos.length > 1 && (
+          <>
+            <div role="group" aria-label="Por página" className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+              {tamanos.map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={t === tamano}
+                  onClick={() => setTamano(t)}
+                  className={`${BOTON} h-7 ${
+                    t === tamano
+                      ? "bg-gradient-to-br from-brand-400 to-aurora-500 text-white shadow-sm"
+                      : "text-ink-soft hover:bg-cloud"
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <span className="hidden text-xs sm:inline">por página</span>
+          </>
+        )}
       </div>
 
       {totalPaginas > 1 && (

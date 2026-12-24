@@ -21,7 +21,13 @@ import {
 import { CLAVE_MONEDA_MXN } from "@/lib/cfdi/types";
 import type { CodigoMotivo } from "@/lib/finkok/cancel-soap";
 import type { EnviarCorreoResult } from "@/lib/email/sparkpost";
-import { borradorFormSchema, type BorradorFormInput } from "./schemas";
+import {
+  borradorFormSchema,
+  programacionCancelacionesSchema,
+  type BorradorFormInput,
+  type ProgramacionCancelacionesInput,
+} from "./schemas";
+import { guardarProgramacion } from "./repositories/cancelaciones-repository";
 import { eliminarBorrador, getEmailReceptorActual } from "./repositories/facturas-repository";
 import { eliminarBorradorPago } from "./repositories/pagos-repository";
 import { getEmisoresList, getFacturaById, getFacturasPorPagar, getPagoById, getPagosList, getSaldoPendienteFactura } from "./queries";
@@ -181,6 +187,19 @@ export async function verificarEstatusCancelacionAction(id: number): Promise<Can
   const result = await verificarEstatusCancelacionUseCase(id, session.cliente.id);
   if (result.ok) revalidarFacturacion();
   return result;
+}
+
+/** Hora y días de la revisión automática de cancelaciones. */
+export async function guardarProgramacionCancelacionesAction(
+  input: ProgramacionCancelacionesInput,
+): Promise<FacturaActionResult | void> {
+  const session = await requirePermission(MANAGE);
+
+  const parsed = programacionCancelacionesSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos." };
+
+  await guardarProgramacion(session.cliente.id, parsed.data);
+  revalidatePath(ROUTES.facturacion);
 }
 
 /** Correo capturado del cliente, para prellenar el modal de envío (editable antes de mandar). */

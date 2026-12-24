@@ -137,6 +137,45 @@ export function admiteCobro(estatusCancelacion: string | null): boolean {
   return estatusCancelacion === null || estatusCancelacion === "rechazada";
 }
 
+/**
+ * Estatus de una cancelación que el SAT aún no confirma como aceptada ni
+ * rechazada: son los que vale la pena volver a consultar. `plazo_vencido`
+ * entra porque el SAT puede tardar en pasar de "venció" a "cancelado".
+ */
+export const ESTATUS_POR_CONFIRMAR = ["solicitada", "plazo_vencido"] as const;
+
+export function cancelacionPorConfirmar(estatusCancelacion: string | null): boolean {
+  return (ESTATUS_POR_CONFIRMAR as readonly (string | null)[]).includes(estatusCancelacion);
+}
+
+/** Horario de la revisión automática de cancelaciones y resultado de su última corrida. */
+export type ProgramacionCancelaciones = {
+  activo: boolean;
+  /** `HH:MM`, hora del centro de México. */
+  hora: string;
+  /** 0 = domingo … 6 = sábado. */
+  dias: number[];
+  ultima: { fecha: string; revisadas: number; actualizadas: number; errores: number } | null;
+};
+
+/** Una solicitud de cancelación, en espera o ya resuelta, para el tablero. */
+export type SolicitudCancelacion = {
+  id: number;
+  esPago: boolean;
+  serie: string | null;
+  folio: number | null;
+  folioFiscal: string | null;
+  receptorNombre: string | null;
+  /** `null` en complementos de pago, que ante el SAT no llevan importe. */
+  total: number | null;
+  estatus: string;
+  detalleSat: string | null;
+  /** Hora local del acuse, `AAAA-MM-DDTHH:mm:ss…`, tal como lo entrega el PAC. */
+  solicitadaEl: string | null;
+  /** Instante ISO en que Nuvio supo la respuesta; `null` si sigue en espera. */
+  resueltaEl: string | null;
+};
+
 /** Una factura de ingreso PPD con saldo pendiente, candidata a recibir un pago. */
 export type FacturaPorPagar = {
   id: number;

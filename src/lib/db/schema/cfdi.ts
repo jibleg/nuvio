@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, numeric, pgSchema, smallint, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import { date, integer, numeric, pgSchema, smallint, text, timestamp, varchar } from "drizzle-orm/pg-core";
 
 /**
  * Mapeo Drizzle del schema `cfdi` (heredado de factura-facil). Los catálogos
@@ -281,4 +281,30 @@ export const factor = cfdi.table("factor", {
   id: integer("cve_factor").primaryKey(),
   nombre: varchar("nombre_factor", { length: 20 }).notNull(),
   activo: integer("activo").notNull().default(1),
+});
+
+/** Horario (por tenant) de la revisión automática de cancelaciones y resultado de la última corrida. */
+export const cancelacionProgramacion = cfdi.table("cancelacion_programacion", {
+  idCliente: integer("cve_cliente").primaryKey(),
+  activo: smallint("activo").notNull().default(1),
+  /** `HH:MM`, hora del centro de México. */
+  hora: varchar("hora", { length: 5 }).notNull().default("06:00"),
+  /** 0 = domingo … 6 = sábado. */
+  dias: smallint("dias").array().notNull().default([0, 1, 2, 3, 4, 5, 6]),
+  ultimoDia: date("ultimo_dia"),
+  ultimaEjecucion: timestamp("ultima_ejecucion", { withTimezone: true }),
+  revisadas: integer("revisadas").notNull().default(0),
+  actualizadas: integer("actualizadas").notNull().default(0),
+  errores: integer("errores").notNull().default(0),
+});
+
+/** Bitácora de cambios de estatus de una cancelación (factura o complemento de pago). */
+export const cancelacionNotificacion = cfdi.table("cancelacion_notificacion", {
+  id: integer("cve_notificacion")
+    .primaryKey()
+    .default(sql`nextval('cfdi.sq_cfdi_cancelacion_notificacion')`),
+  idFactura: integer("cve_factura").notNull(),
+  estatus: varchar("estatus", { length: 20 }).notNull(),
+  detalleSat: varchar("detalle_sat", { length: 100 }),
+  fecha: timestamp("fecha", { withTimezone: true }).notNull().defaultNow(),
 });

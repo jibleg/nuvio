@@ -27,7 +27,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ROUTES } from "@/config/routes";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { verificarEstatusCancelacionAction } from "../actions";
-import { admiteCobro, type FacturaDetalle, type FacturaResumenRelacion, type PagoAplicado } from "../types";
+import { admiteCobro, cancelacionPorConfirmar, type FacturaDetalle, type FacturaResumenRelacion, type PagoAplicado } from "../types";
 import { CancelarFacturaModal } from "./CancelarFacturaModal";
 import { EliminarBorradorModal } from "./EliminarBorradorModal";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
@@ -40,7 +40,7 @@ import { RefacturarModal } from "./RefacturarModal";
 const AVISO_CANCELACION: Record<string, string> = {
   solicitada: "Cancelación en proceso: pendiente de que el receptor la acepte o rechace (o venzan 72 h).",
   rechazada: "El receptor rechazó una solicitud de cancelación previa. La factura sigue vigente.",
-  plazo_vencido: "Venció el plazo de una solicitud de cancelación anterior sin respuesta. La factura sigue vigente.",
+  plazo_vencido: "Venció el plazo sin respuesta del receptor. El SAT la reportaba vigente en la última consulta; verifica su estatus.",
 };
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -200,7 +200,7 @@ export function FacturaDetalleView({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-sunrise-500" />
             <div className="flex-1">
               <p className="text-sm text-ink">{AVISO_CANCELACION[factura.estatusCancelacion]}</p>
-              {puedeGestionar && factura.estatusCancelacion === "solicitada" && (
+              {puedeGestionar && cancelacionPorConfirmar(factura.estatusCancelacion) && (
                 <button
                   type="button"
                   disabled={verificando || isPending}

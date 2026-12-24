@@ -9,14 +9,14 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ROUTES } from "@/config/routes";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { eliminarBorradorPagoAction, timbrarPagoAction, verificarEstatusCancelacionAction } from "../actions";
-import type { PagoDetalle } from "../types";
+import { cancelacionPorConfirmar, type PagoDetalle } from "../types";
 import { CancelarPagoModal } from "./CancelarPagoModal";
 import { PdfPreviewPanel, PdfToggleButton } from "./PdfViewer";
 
 const AVISO_CANCELACION: Record<string, string> = {
   solicitada: "Cancelación en proceso: pendiente de que el receptor la acepte o rechace (o venzan 72 h).",
   rechazada: "El receptor rechazó una solicitud de cancelación previa. El complemento sigue vigente.",
-  plazo_vencido: "Venció el plazo de una solicitud de cancelación anterior sin respuesta. El complemento sigue vigente.",
+  plazo_vencido: "Venció el plazo sin respuesta del receptor. El SAT lo reportaba vigente en la última consulta; verifica su estatus.",
 };
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -195,7 +195,7 @@ export function PagoDetalleView({ pago, puedeGestionar }: { pago: PagoDetalle; p
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-sunrise-500" />
             <div className="flex-1">
               <p className="text-sm text-ink">{AVISO_CANCELACION[pago.estatusCancelacion]}</p>
-              {puedeGestionar && pago.estatusCancelacion === "solicitada" && (
+              {puedeGestionar && cancelacionPorConfirmar(pago.estatusCancelacion) && (
                 <button
                   type="button"
                   disabled={verificando || isPending}

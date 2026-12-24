@@ -20,6 +20,8 @@ import { DateField, FECHA_MINIMA_OPERACION, todayISO } from "@/components/ui/Dat
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatTile } from "@/components/ui/StatTile";
 import { ROUTES } from "@/config/routes";
+import type { ProgramacionCancelaciones, SolicitudCancelacion } from "../types";
+import { SolicitudesCancelacionCard } from "./SolicitudesCancelacionCard";
 import type { AntiguedadBucket, ClienteTop, FacturadoDia, ResumenFacturacion } from "../repositories/dashboard-repository";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -82,6 +84,8 @@ export function Dashboard({
   facturadoDiario,
   cuentasPorCobrar,
   topClientes,
+  solicitudesCancelacion,
+  programacionCancelaciones,
   puedeGestionar,
   paqueteDesdeDefault,
   paqueteHastaDefault,
@@ -90,6 +94,8 @@ export function Dashboard({
   facturadoDiario: FacturadoDia[];
   cuentasPorCobrar: { buckets: AntiguedadBucket[]; total: number };
   topClientes: ClienteTop[];
+  solicitudesCancelacion: SolicitudCancelacion[];
+  programacionCancelaciones: ProgramacionCancelaciones;
   puedeGestionar: boolean;
   paqueteDesdeDefault: string;
   paqueteHastaDefault: string;
@@ -152,6 +158,12 @@ export function Dashboard({
           </Link>
         </div>
       )}
+
+      <SolicitudesCancelacionCard
+        solicitudes={solicitudesCancelacion}
+        programacion={programacionCancelaciones}
+        puedeGestionar={puedeGestionar}
+      />
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card title="Facturado" description="Últimos 30 días" className="lg:col-span-2" bodyClassName="p-5 pt-2">

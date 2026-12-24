@@ -4,7 +4,9 @@ import {
   getClientesTop,
   getCuentasPorCobrar,
   getFacturadoDiario,
+  getProgramacionCancelaciones,
   getResumenDashboard,
+  getSolicitudesCancelacion,
 } from "@/features/facturacion/queries";
 
 export const metadata = { title: "Facturación" };
@@ -13,11 +15,13 @@ export default async function FacturacionDashboardPage() {
   const session = await requirePermission("facturas.consulta");
   const puedeGestionar = session.permisos.includes("facturas.write");
 
-  const [resumen, facturadoDiario, cuentasPorCobrar, topClientes] = await Promise.all([
+  const [resumen, facturadoDiario, cuentasPorCobrar, topClientes, solicitudes, programacion] = await Promise.all([
     getResumenDashboard(session.cliente.id),
     getFacturadoDiario(session.cliente.id),
     getCuentasPorCobrar(session.cliente.id),
     getClientesTop(session.cliente.id),
+    getSolicitudesCancelacion(session.cliente.id),
+    getProgramacionCancelaciones(session.cliente.id),
   ]);
 
   const hoy = new Date();
@@ -36,6 +40,8 @@ export default async function FacturacionDashboardPage() {
         facturadoDiario={facturadoDiario}
         cuentasPorCobrar={cuentasPorCobrar}
         topClientes={topClientes}
+        solicitudesCancelacion={solicitudes}
+        programacionCancelaciones={programacion}
         puedeGestionar={puedeGestionar}
         paqueteDesdeDefault={primerDiaMes}
         paqueteHastaDefault={hoyIso}

@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { AlertCircle, Package } from "lucide-react";
+import { ImpuestosFields } from "@/components/ui/ImpuestosFields";
 import { Modal } from "@/components/ui/Modal";
+import { IMPUESTOS_POR_DEFECTO } from "@/lib/cfdi/impuestos";
 import { buscarClaveProdServAction, buscarClaveUnidadAction, buscarProductosCatalogoAction } from "../actions";
 import type { ConceptoInput } from "../types";
 import { ClaveSearchInput } from "@/components/ui/ClaveSearchInput";
+import { TotalesDesglose } from "./TotalesDesglose";
 import { GuardarEnCatalogoButton } from "./GuardarEnCatalogoButton";
 
 const inputClass =
@@ -34,7 +37,7 @@ function vacio(): ConceptoInput {
     descripcion: "",
     cantidad: 1,
     valorUnitario: 0,
-    gravado: true,
+    ...IMPUESTOS_POR_DEFECTO,
   };
 }
 
@@ -106,7 +109,9 @@ export function ConceptoModal({
                   claveUnidad: producto.claveUnidad,
                   descripcion: producto.descripcion ?? "",
                   valorUnitario: producto.precio,
-                  gravado: producto.gravado,
+                  iva: producto.iva,
+                  retencionIva: producto.retencionIva,
+                  retencionIsr: producto.retencionIsr,
                 },
                 true,
               )
@@ -177,27 +182,11 @@ export function ConceptoModal({
           </div>
         </div>
 
-        <div className="flex items-center justify-between rounded-xl border border-line bg-cloud/40 px-3.5 py-3">
-          <div>
-            <p className="text-sm font-semibold text-ink">IVA 16%</p>
-            <p className="text-xs text-muted">Desactívalo solo si el concepto no es objeto de impuesto.</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={valores.gravado}
-            aria-label="Aplica IVA 16%"
-            onClick={() => actualizar({ gravado: !valores.gravado })}
-          >
-            <span
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${valores.gravado ? "bg-brand-500" : "bg-line"}`}
-            >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${valores.gravado ? "translate-x-6" : "translate-x-1"}`}
-              />
-            </span>
-          </button>
-        </div>
+        <ImpuestosFields
+          valor={{ iva: valores.iva, retencionIva: valores.retencionIva, retencionIsr: valores.retencionIsr }}
+          onChange={actualizar}
+        />
+        {importe > 0 && <TotalesDesglose conceptos={[{ ...valores, importe }]} />}
 
         {error && (
           <p className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-medium text-red-500">

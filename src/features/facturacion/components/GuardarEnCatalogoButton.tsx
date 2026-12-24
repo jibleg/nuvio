@@ -40,8 +40,11 @@ export function GuardarEnCatalogoButton({
   const [isPending, startTransition] = useTransition();
 
   // Solo los datos que se guardan en el catálogo reactivan el botón (no la cantidad).
-  const { idServicio, idUnidad, descripcion, valorUnitario, gravado } = concepto;
-  useEffect(() => setGuardadoComo(null), [idServicio, idUnidad, descripcion, valorUnitario, gravado]);
+  const { idServicio, idUnidad, descripcion, valorUnitario, iva, retencionIva, retencionIsr } = concepto;
+  useEffect(
+    () => setGuardadoComo(null),
+    [idServicio, idUnidad, descripcion, valorUnitario, iva, retencionIva, retencionIsr],
+  );
 
   if (!permisos.includes(PRODUCTOS_MANAGE)) return null;
 
@@ -61,7 +64,9 @@ export function GuardarEnCatalogoButton({
         idServicio: concepto.idServicio,
         idUnidad: concepto.idUnidad,
         precio: concepto.valorUnitario,
-        gravado: concepto.gravado,
+        iva,
+        retencionIva,
+        retencionIsr,
       });
       if ("error" in result) return onError(result.error);
       setGuardadoComo(tipo);

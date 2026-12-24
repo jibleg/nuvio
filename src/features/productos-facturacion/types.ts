@@ -1,4 +1,5 @@
 import type { CatalogoItem } from "@/lib/cfdi/catalogos";
+import type { ImpuestosConcepto } from "@/lib/cfdi/impuestos";
 
 /**
  * Producto o servicio que el tenant factura de forma habitual. Vive en
@@ -8,7 +9,7 @@ import type { CatalogoItem } from "@/lib/cfdi/catalogos";
  */
 export type TipoProducto = "producto" | "servicio";
 
-export type ProductoListItem = {
+export type ProductoListItem = ImpuestosConcepto & {
   id: number;
   tipo: TipoProducto;
   codigo: string | null;
@@ -20,19 +21,16 @@ export type ProductoListItem = {
   claveUnidad: string;
   descripcionUnidad: string | null;
   precio: number;
-  /** true = IVA 16% trasladado; false = no objeto de impuesto. */
-  gravado: boolean;
   activo: boolean;
 };
 
-export type ProductoFormData = {
+export type ProductoFormData = ImpuestosConcepto & {
   tipo: TipoProducto;
   codigo: string | null;
   descripcion: string;
   idServicio: number;
   idUnidad: number;
   precio: number;
-  gravado: boolean;
 };
 
 export type UpdateProductoData = ProductoFormData & { activo: boolean };
@@ -42,13 +40,12 @@ export type UpdateProductoData = ProductoFormData & { activo: boolean };
  * `CatalogoItem` para reutilizar `ClaveSearchInput`: `clave` es el código
  * interno (o la clave SAT si no hay código).
  */
-export type ProductoBusquedaItem = CatalogoItem & {
+export type ProductoBusquedaItem = CatalogoItem & ImpuestosConcepto & {
   idServicio: number;
   claveProdServ: string;
   idUnidad: number;
   claveUnidad: string;
   precio: number;
-  gravado: boolean;
 };
 
 export type ProductoMutationResult =

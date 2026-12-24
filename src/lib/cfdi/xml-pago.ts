@@ -11,13 +11,11 @@
  */
 
 import { attrs, esc, numero, SELLO_VACIO } from "./xml";
-import { IMPUESTO_IVA, FACTOR_TASA, type EmisorCfdi, type ReceptorCfdi } from "./types";
+import { FACTOR_EXENTO, IMPUESTO_ISR, IMPUESTO_IVA, type EmisorCfdi, type ReceptorCfdi, type RetencionCfdi, type TrasladoCfdi } from "./types";
 
 /** Los importes en MXN llevan 2 decimales; la tasa, 6. */
 const DEC_MXN = 2;
 const DEC_TASA = 6;
-/** IVA al 16% como factor. */
-const TASA_IVA = 0.16;
 
 /** Valores fijos del comprobante de pago (Anexo 20). */
 const VERSION_CFDI_XML = "4.0";
@@ -31,8 +29,9 @@ const CLAVE_UNIDAD_PAGO = "ACT";
 const DESCRIPCION_PAGO = "Pago";
 /** ObjetoImp del concepto de pago: 01 = no objeto de impuesto. */
 const OBJETO_IMP_CONCEPTO = "01";
-/** ObjetoImpDR: 02 = sí objeto de impuesto (el documento pagado sí causa IVA). */
-const OBJETO_IMP_DR = "02";
+/** ObjetoImpDR: 02 = el documento pagado causa impuestos (también a tasa 0 o exento); 01 = no es objeto. */
+const OBJETO_IMP_DR_SI = "02";
+const OBJETO_IMP_DR_NO = "01";
 /** Cuando la moneda del documento coincide con la del pago, la equivalencia es 1. */
 const EQUIVALENCIA_DR = "1";
 
@@ -53,9 +52,9 @@ export interface DoctoRelacionadoXml {
   impSaldoAnt: number;
   impPagado: number;
   impSaldoInsoluto: number;
-  /** Base gravada del abono (parte sin IVA) e importe de IVA trasladado. */
-  base: number;
-  importe: number;
+  /** Impuestos que corresponden a este abono, uno por impuesto, factor y tasa, ya al centavo. */
+  traslados: TrasladoCfdi[];
+  retenciones: RetencionCfdi[];
 }
 
 /** Un pago recibido con los documentos que liquida. */
@@ -82,18 +81,60 @@ function suma(valores: number[]): number {
   return Number(valores.reduce((a, b) => a + b, 0).toFixed(DEC_MXN));
 }
 
-/** Un traslado de IVA 16% (usado tanto en el DR como en el resumen del pago). */
-function trasladoIva(prefijo: "DR" | "P", base: number, importe: number): string {
-  return `<pago20:Traslado${prefijo} ${attrs([
-    [`Base${prefijo}`, numero(base, DEC_MXN)],
-    [`Impuesto${prefijo}`, IMPUESTO_IVA],
-    [`TipoFactor${prefijo}`, FACTOR_TASA],
-    [`TasaOCuota${prefijo}`, numero(TASA_IVA, DEC_TASA)],
-    [`Importe${prefijo}`, numero(importe, DEC_MXN)],
+/** Un traslado, con el sufijo de su nivel: `DR` (documento) o `P` (resumen del pago). */
+function xmlTraslado(sufijo: "DR" | "P", t: TrasladoCfdi): string {
+  return `<pago20:Traslado${sufijo} ${attrs([
+    [`Base${sufijo}`, numero(t.base, DEC_MXN)],
+    [`Impuesto${sufijo}`, t.impuesto],
+    [`TipoFactor${sufijo}`, t.tipoFactor],
+    [`TasaOCuota${sufijo}`, t.tasaOCuota === null ? null : numero(t.tasaOCuota, DEC_TASA)],
+    [`Importe${sufijo}`, t.importe === null ? null : numero(t.importe, DEC_MXN)],
   ])}/>`;
 }
 
+function xmlRetencionDr(r: RetencionCfdi): string {
+  return `<pago20:RetencionDR ${attrs([
+    ["BaseDR", numero(r.base, DEC_MXN)],
+    ["ImpuestoDR", r.impuesto],
+    ["TipoFactorDR", r.tipoFactor],
+    ["TasaOCuotaDR", numero(r.tasaOCuota, DEC_TASA)],
+    ["ImporteDR", numero(r.importe, DEC_MXN)],
+  ])}/>`;
+}
+
+/** Nodo de impuestos de un nivel: retenciones y luego traslados, omitiendo lo que no haya. */
+function xmlImpuestos(sufijo: "DR" | "P", retenciones: string[], traslados: string[]): string {
+  if (retenciones.length === 0 && traslados.length === 0) return "";
+  const grupo = (nombre: string, nodos: string[]) =>
+    nodos.length > 0 ? `<pago20:${nombre}${sufijo}>${nodos.join("")}</pago20:${nombre}${sufijo}>` : "";
+  return `<pago20:Impuestos${sufijo}>${grupo("Retenciones", retenciones)}${grupo("Traslados", traslados)}</pago20:Impuestos${sufijo}>`;
+}
+
+/** Los impuestos de todos los documentos del pago, sumados desde lo declarado en cada uno. */
+function resumenPago(docs: DoctoRelacionadoXml[]) {
+  const grupos = new Map<string, TrasladoCfdi[]>();
+  for (const t of docs.flatMap((d) => d.traslados)) {
+    const clave = `${t.impuesto}|${t.tipoFactor}|${t.tasaOCuota}`;
+    grupos.set(clave, [...(grupos.get(clave) ?? []), t]);
+  }
+  const traslados: TrasladoCfdi[] = [...grupos.values()].map((g) => ({
+    ...g[0],
+    base: suma(g.map((t) => t.base)),
+    importe: g[0].importe === null ? null : suma(g.map((t) => t.importe ?? 0)),
+  }));
+  const retenciones = [IMPUESTO_ISR, IMPUESTO_IVA].flatMap((impuesto) => {
+    const propias = docs.flatMap((d) => d.retenciones).filter((r) => r.impuesto === impuesto);
+    return propias.length > 0 ? [{ impuesto, importe: suma(propias.map((r) => r.importe)) }] : [];
+  });
+  return { traslados, retenciones };
+}
+
 function xmlDoctoRelacionado(d: DoctoRelacionadoXml): string {
+  const impuestos = xmlImpuestos(
+    "DR",
+    d.retenciones.map(xmlRetencionDr),
+    d.traslados.map((t) => xmlTraslado("DR", t)),
+  );
   const cabecera = attrs([
     ["IdDocumento", d.idDocumento],
     ["Serie", d.serie],
@@ -104,30 +145,37 @@ function xmlDoctoRelacionado(d: DoctoRelacionadoXml): string {
     ["ImpSaldoAnt", numero(d.impSaldoAnt, DEC_MXN)],
     ["ImpPagado", numero(d.impPagado, DEC_MXN)],
     ["ImpSaldoInsoluto", numero(d.impSaldoInsoluto, DEC_MXN)],
-    ["ObjetoImpDR", OBJETO_IMP_DR],
+    ["ObjetoImpDR", impuestos ? OBJETO_IMP_DR_SI : OBJETO_IMP_DR_NO],
   ]);
-  return (
-    `<pago20:DoctoRelacionado ${cabecera}>` +
-    `<pago20:ImpuestosDR><pago20:TrasladosDR>${trasladoIva("DR", d.base, d.importe)}</pago20:TrasladosDR></pago20:ImpuestosDR>` +
-    `</pago20:DoctoRelacionado>`
-  );
-}
-
-/** Resumen de impuestos del pago: la suma de los traslados de sus documentos. */
-function xmlImpuestosP(docs: DoctoRelacionadoXml[]): string {
-  const base = suma(docs.map((d) => d.base));
-  const importe = suma(docs.map((d) => d.importe));
-  return `<pago20:ImpuestosP><pago20:TrasladosP>${trasladoIva("P", base, importe)}</pago20:TrasladosP></pago20:ImpuestosP>`;
+  return impuestos
+    ? `<pago20:DoctoRelacionado ${cabecera}>${impuestos}</pago20:DoctoRelacionado>`
+    : `<pago20:DoctoRelacionado ${cabecera}/>`;
 }
 
 /** El complemento `pago20:Pagos` completo: Totales + un Pago con sus documentos. */
 function xmlPagos(c: PagoXml): string {
-  const totalBase = suma(c.documentos.map((d) => d.base));
-  const totalImpuesto = suma(c.documentos.map((d) => d.importe));
+  const { traslados, retenciones } = resumenPago(c.documentos);
+  const retenido = (impuesto: string) => {
+    const r = retenciones.find((x) => x.impuesto === impuesto);
+    return r ? numero(r.importe, DEC_MXN) : null;
+  };
+  /** Base e importe de un IVA a cierta tasa; ausentes si ningún documento lo lleva. */
+  const iva = (tasa: number) => {
+    const t = traslados.find((x) => x.tasaOCuota === tasa);
+    return { base: t ? numero(t.base, DEC_MXN) : null, importe: t ? numero(t.importe ?? 0, DEC_MXN) : null };
+  };
+  const exento = traslados.find((t) => t.tipoFactor === FACTOR_EXENTO);
 
   const totales = attrs([
-    ["TotalTrasladosBaseIVA16", numero(totalBase, DEC_MXN)],
-    ["TotalTrasladosImpuestoIVA16", numero(totalImpuesto, DEC_MXN)],
+    ["TotalRetencionesIVA", retenido(IMPUESTO_IVA)],
+    ["TotalRetencionesISR", retenido(IMPUESTO_ISR)],
+    ["TotalTrasladosBaseIVA16", iva(0.16).base],
+    ["TotalTrasladosImpuestoIVA16", iva(0.16).importe],
+    ["TotalTrasladosBaseIVA8", iva(0.08).base],
+    ["TotalTrasladosImpuestoIVA8", iva(0.08).importe],
+    ["TotalTrasladosBaseIVA0", iva(0).base],
+    ["TotalTrasladosImpuestoIVA0", iva(0).importe],
+    ["TotalTrasladosBaseIVAExento", exento ? numero(exento.base, DEC_MXN) : null],
     ["MontoTotalPagos", numero(c.monto, DEC_MXN)],
   ]);
 
@@ -148,7 +196,13 @@ function xmlPagos(c: PagoXml): string {
     `<pago20:Totales ${totales}/>` +
     `<pago20:Pago ${pago}>` +
     c.documentos.map(xmlDoctoRelacionado).join("") +
-    xmlImpuestosP(c.documentos) +
+    xmlImpuestos(
+      "P",
+      retenciones.map(
+        (r) => `<pago20:RetencionP ${attrs([["ImpuestoP", r.impuesto], ["ImporteP", numero(r.importe, DEC_MXN)]])}/>`,
+      ),
+      traslados.map((t) => xmlTraslado("P", t)),
+    ) +
     `</pago20:Pago>` +
     `</pago20:Pagos>`
   );

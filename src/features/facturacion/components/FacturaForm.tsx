@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Building2, Copy, FileText, Loader2, Package, Pencil, Plus, Save, Trash2, UserPlus, Zap } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { ROUTES } from "@/config/routes";
+import { describirRetenciones, ETIQUETA_IVA } from "@/lib/cfdi/impuestos";
 import type { ContactoDetalle, ContactoListItem } from "@/features/contactos-facturacion";
 // Import directo (no vía el barrel `@/features/contactos-facturacion`): ese índice
 // también re-exporta `queries.ts` (lee la BD con `postgres`, incompatible con
@@ -25,6 +26,7 @@ import {
 import type { EmisorListItem } from "../repositories/emisor-repository";
 import type { ConceptoInput, FacturaDetalle } from "../types";
 import { ConceptoModal } from "./ConceptoModal";
+import { TotalesDesglose } from "./TotalesDesglose";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
@@ -33,6 +35,8 @@ const labelInlineClass = "text-sm font-semibold text-ink-soft";
 const sectionHeader = "flex items-center gap-2";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+/** Hasta 4 decimales, los que admite el precio: con 2 se vería "$0.12 × 1,000 = $123.40". */
+const formatoPrecio = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 4 });
 
 type ConceptoForm = ConceptoInput & { key: string };
 
@@ -84,14 +88,6 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
       if (mxn) setIdMoneda(String(mxn.id));
     }
   }, [catalogos, props.mode, idMoneda]);
-
-  const totales = useMemo(() => {
-    const subtotal = conceptos.reduce((acc, c) => acc + c.cantidad * c.valorUnitario, 0);
-    const iva = conceptos
-      .filter((c) => c.gravado)
-      .reduce((acc, c) => acc + Math.round(c.cantidad * c.valorUnitario * 0.16 * 100) / 100, 0);
-    return { subtotal, iva, total: subtotal + iva };
-  }, [conceptos]);
 
   /** Prellena uso/forma/método con los valores por defecto del cliente (pestaña "Información de facturación" del contacto) — solo si los trae capturados; el resto queda como estaba. Siguen siendo editables después. */
   function aplicarDefaultsCliente(cliente: ContactoListItem | undefined) {
@@ -371,18 +367,20 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
                       <td className="px-4 py-3">
                         <p className="font-medium text-ink">{c.descripcion}</p>
                         <p className="text-xs text-muted">
-                          {c.claveProdServ} · {c.claveUnidad}
+                          {[c.claveProdServ, c.claveUnidad, describirRetenciones(c)].filter(Boolean).join(" · ")}
                         </p>
                       </td>
                       <td className="px-4 py-3 text-right text-ink-soft">{c.cantidad}</td>
-                      <td className="px-4 py-3 text-right text-ink-soft">{formatoMoneda.format(c.valorUnitario)}</td>
+                      <td className="px-4 py-3 text-right text-ink-soft">{formatoPrecio.format(c.valorUnitario)}</td>
                       <td className="px-4 py-3 text-center">
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            c.gravado ? "bg-brand-50 text-brand-700 dark:text-brand-200" : "bg-cloud text-muted"
+                            c.iva === "16" || c.iva === "8"
+                              ? "bg-brand-50 text-brand-700 dark:text-brand-200"
+                              : "bg-cloud text-muted"
                           }`}
                         >
-                          {c.gravado ? "16%" : "Exento"}
+                          {ETIQUETA_IVA[c.iva]}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-ink">
@@ -425,11 +423,7 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
           )}
 
           {conceptos.length > 0 && (
-            <div className="mt-4 flex flex-col items-end gap-1 text-sm">
-              <p className="text-ink-soft">Subtotal: {formatoMoneda.format(totales.subtotal)}</p>
-              <p className="text-ink-soft">IVA: {formatoMoneda.format(totales.iva)}</p>
-              <p className="text-base font-semibold text-ink">Total: {formatoMoneda.format(totales.total)}</p>
-            </div>
+            <TotalesDesglose conceptos={conceptos.map((c) => ({ ...c, importe: c.cantidad * c.valorUnitario }))} />
           )}
         </div>
       </Card>

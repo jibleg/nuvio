@@ -1,6 +1,7 @@
 import { and, asc, eq, ilike, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { productos, servicio, unidad } from "@/lib/db/schema";
+import type { ImpuestosConcepto, TratamientoIva } from "@/lib/cfdi/impuestos";
 import type {
   ProductoBusquedaItem,
   ProductoFormData,
@@ -31,7 +32,9 @@ const columnas = {
   claveUnidad: unidad.clave,
   descripcionUnidad: unidad.descripcion,
   precio: productos.precio,
-  gravado: productos.gravado,
+  iva: productos.iva,
+  retencionIva: productos.retencionIva,
+  retencionIsr: productos.retencionIsr,
   activo: productos.activo,
 };
 
@@ -47,16 +50,26 @@ type Fila = {
   claveUnidad: string;
   descripcionUnidad: string | null;
   precio: string;
-  gravado: number;
+  iva: TratamientoIva;
+  retencionIva: string | null;
+  retencionIsr: string | null;
   activo: number;
 };
+
+function toImpuestos(fila: Fila): ImpuestosConcepto {
+  return {
+    iva: fila.iva,
+    retencionIva: fila.retencionIva === null ? null : Number(fila.retencionIva),
+    retencionIsr: fila.retencionIsr === null ? null : Number(fila.retencionIsr),
+  };
+}
 
 function toListItem(fila: Fila): ProductoListItem {
   return {
     ...fila,
     tipo: toTipo(fila.tipo),
     precio: Number(fila.precio),
-    gravado: fila.gravado !== 0,
+    ...toImpuestos(fila),
     activo: fila.activo !== 0,
   };
 }
@@ -99,7 +112,7 @@ export async function buscarProductos(idCliente: number, query: string): Promise
     idUnidad: fila.idUnidad,
     claveUnidad: fila.claveUnidad,
     precio: Number(fila.precio),
-    gravado: fila.gravado !== 0,
+    ...toImpuestos(fila),
   }));
 }
 
@@ -127,7 +140,9 @@ function toValores(form: ProductoFormData) {
     idServicio: form.idServicio,
     idUnidad: form.idUnidad,
     precio: form.precio.toFixed(4),
-    gravado: form.gravado ? 1 : 0,
+    iva: form.iva,
+    retencionIva: form.retencionIva === null ? null : String(form.retencionIva),
+    retencionIsr: form.retencionIsr === null ? null : String(form.retencionIsr),
   };
 }
 

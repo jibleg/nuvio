@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { errorImpuestos } from "@/lib/cfdi/impuestos";
+import { impuestosShape } from "@/lib/cfdi/impuestos-schema";
 
 const idRequerido = (mensaje: string) =>
   z
@@ -6,7 +8,8 @@ const idRequerido = (mensaje: string) =>
     .transform((v) => Number(v))
     .refine((v) => Number.isInteger(v) && v > 0, mensaje);
 
-const conceptoSchema = z.object({
+const conceptoSchema = z
+  .object({
   idServicio: idRequerido("Selecciona una clave de producto/servicio"),
   claveProdServ: z.string().trim().default(""),
   idUnidad: idRequerido("Selecciona una unidad"),
@@ -20,8 +23,12 @@ const conceptoSchema = z.object({
     .union([z.string(), z.number()])
     .transform((v) => Number(v))
     .refine((v) => Number.isFinite(v) && v > 0, "Precio mayor a 0"),
-  gravado: z.boolean().default(true),
-});
+  ...impuestosShape,
+  })
+  .superRefine((c, ctx) => {
+    const message = errorImpuestos(c);
+    if (message) ctx.addIssue({ code: "custom", message });
+  });
 
 export const borradorFormSchema = z.object({
   idEmpresaEmisora: idRequerido("Selecciona la empresa emisora"),

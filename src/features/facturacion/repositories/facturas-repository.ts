@@ -2,6 +2,8 @@ import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { concepto, conceptoImpuestos, contactosFacturacion, empresas, factura, servicio, unidad } from "@/lib/db/schema";
 import { ahoraCfdi } from "@/lib/cfdi/fecha";
+import { impuestosCfdi, tratamientoDeTasa, type ImpuestosConcepto } from "@/lib/cfdi/impuestos";
+import { FACTOR_EXENTO, IMPUESTO_ISR, IMPUESTO_IVA } from "@/lib/cfdi/types";
 import type {
   ConceptoInput,
   CrearBorradorData,
@@ -13,11 +15,14 @@ import type {
 
 /** `cfdi.tipo_comprobante` — comprobante de Ingreso. Compartido con `pagos-repository` (tipo Pago = 5, ver `TIPO_COMPROBANTE_PAGO` en `../types`). */
 export const TIPO_COMPROBANTE_INGRESO = 1;
-/** `cfdi.impuesto` — IVA. */
-const IMPUESTO_IVA = 2;
-/** `cfdi.factor` — Tasa (vs. Cuota/Exento). */
-const FACTOR_TASA = 1;
-const TASA_IVA = 0.16;
+/** `cfdi.impuesto` por clave SAT. */
+const CVE_IMPUESTO: Record<string, number> = { [IMPUESTO_ISR]: 1, [IMPUESTO_IVA]: 2 };
+/** `cfdi.factor`: el catálogo legado guarda otros nombres que el SAT, por eso se traduce por clave. */
+const CVE_FACTOR_TASA = 1;
+const CVE_FACTOR_EXENTO = 3;
+/** `concepto_impuestos.tipo_impuesto`. */
+const TIPO_TRASLADO = 0;
+const TIPO_RETENCION = 1;
 
 /** Compartido con `pagos-repository`: mismo criterio (tipoFactura + estatusCancelacion) para cualquier fila de `cfdi.factura`, sea Ingreso o Pago. */
 export function toEstado(tipoFactura: number | null, estatusCancelacion: string | null): EstadoFactura {
@@ -61,16 +66,20 @@ const listSelect = {
  * (`pagos-repository`), no deben mezclarse aquí.
  */
 /**
- * Total de un borrador calculado de sus conceptos vivos (importe + IVA ya
- * redondeado por concepto, igual que al timbrar): `factura.importe` solo se
- * escribe al timbrar.
+ * Total de un borrador calculado de sus conceptos vivos: `factura.importe` solo
+ * se escribe al timbrar. Redondea por grupo de impuesto, igual que
+ * `totalesFactura`, para que la lista no difiera un centavo de lo timbrado.
  */
 const totalBorradorSql = sql<string | null>`(
-  select sum(c.importe_concepto) + coalesce((
-    select sum(ci.importe_impuesto)
-    from cfdi.concepto_impuestos ci
-    join cfdi.concepto c2 on c2.cve_concepto = ci.cve_concepto
-    where c2.cve_factura = ${factura.id} and c2.activo = 1 and ci.activo = 1
+  select round(sum(c.importe_concepto), 2) + coalesce((
+    select sum(g.importe) from (
+      select round(sum(ci.importe_impuesto), 2) * case when ci.tipo_impuesto = 1 then -1 else 1 end as importe
+      from cfdi.concepto_impuestos ci
+      join cfdi.concepto c2 on c2.cve_concepto = ci.cve_concepto
+      where c2.cve_factura = ${factura.id} and c2.activo = 1 and ci.activo = 1
+      group by ci.tipo_impuesto, ci.cve_impuesto,
+        case when ci.tipo_impuesto = 1 then null else ci.tasa_cuota_impuesto end
+    ) g
   ), 0)
   from cfdi.concepto c
   where c.cve_factura = ${factura.id} and c.activo = 1
@@ -142,6 +151,7 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
 
   const conceptoRows = await db
     .select({
+      id: concepto.id,
       idServicio: concepto.idServicio,
       claveProdServ: servicio.clave,
       idUnidad: concepto.idUnidad,
@@ -150,14 +160,13 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
       descripcion: concepto.descripcion,
       precio: concepto.precio,
       importe: concepto.importe,
-      idImpuesto: conceptoImpuestos.idImpuesto,
     })
     .from(concepto)
     .leftJoin(servicio, eq(servicio.id, concepto.idServicio))
     .leftJoin(unidad, eq(unidad.id, concepto.idUnidad))
-    .leftJoin(conceptoImpuestos, and(eq(conceptoImpuestos.idConcepto, concepto.id), eq(conceptoImpuestos.activo, 1)))
     .where(and(eq(concepto.idFactura, id), eq(concepto.activo, 1)))
     .orderBy(concepto.orden);
+  const impuestos = await impuestosPorConcepto(conceptoRows.map((c) => c.id));
 
   return {
     id: row.id,
@@ -194,10 +203,40 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
       descripcion: c.descripcion ?? "",
       cantidad: c.cantidad,
       valorUnitario: Number(c.precio),
-      gravado: c.idImpuesto !== null,
+      ...(impuestos.get(c.id) ?? SIN_IMPUESTOS),
       importe: Number(c.importe),
     })),
   };
+}
+
+/** Un concepto sin filas en `concepto_impuestos` no es objeto de impuesto. */
+const SIN_IMPUESTOS: ImpuestosConcepto = { iva: "no_objeto", retencionIva: null, retencionIsr: null };
+
+async function impuestosPorConcepto(idsConceptos: number[]): Promise<Map<number, ImpuestosConcepto>> {
+  const porConcepto = new Map<number, ImpuestosConcepto>();
+  if (idsConceptos.length === 0) return porConcepto;
+  const filas = await db
+    .select({
+      idConcepto: conceptoImpuestos.idConcepto,
+      idFactor: conceptoImpuestos.idFactor,
+      idImpuesto: conceptoImpuestos.idImpuesto,
+      tipo: conceptoImpuestos.tipoImpuesto,
+      tasa: conceptoImpuestos.tasaCuota,
+    })
+    .from(conceptoImpuestos)
+    .where(and(inArray(conceptoImpuestos.idConcepto, idsConceptos), eq(conceptoImpuestos.activo, 1)));
+
+  for (const f of filas) {
+    const actual = porConcepto.get(f.idConcepto) ?? { ...SIN_IMPUESTOS };
+    if (f.tipo === TIPO_RETENCION) {
+      if (f.idImpuesto === CVE_IMPUESTO[IMPUESTO_ISR]) actual.retencionIsr = Number(f.tasa);
+      else actual.retencionIva = Number(f.tasa);
+    } else {
+      actual.iva = tratamientoDeTasa(f.idFactor === CVE_FACTOR_EXENTO ? null : Number(f.tasa));
+    }
+    porConcepto.set(f.idConcepto, actual);
+  }
+  return porConcepto;
 }
 
 async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[]): Promise<void> {
@@ -218,18 +257,24 @@ async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[]):
       })
       .returning({ id: concepto.id });
 
-    if (c.gravado) {
-      const importeIva = Math.round(importe * TASA_IVA * 100) / 100;
-      await db.insert(conceptoImpuestos).values({
-        idConcepto,
-        idFactor: FACTOR_TASA,
-        idImpuesto: IMPUESTO_IVA,
-        tipoImpuesto: 0,
-        importeBase: String(importe),
-        tasaCuota: String(TASA_IVA),
-        importeImpuesto: String(importeIva),
-        activo: 1,
-      });
+    const { traslado, retenciones } = impuestosCfdi(importe, c);
+    const filas = [
+      ...(traslado ? [{ ...traslado, tipo: TIPO_TRASLADO }] : []),
+      ...retenciones.map((r) => ({ ...r, tipo: TIPO_RETENCION })),
+    ];
+    if (filas.length > 0) {
+      await db.insert(conceptoImpuestos).values(
+        filas.map((f) => ({
+          idConcepto,
+          idFactor: f.tipoFactor === FACTOR_EXENTO ? CVE_FACTOR_EXENTO : CVE_FACTOR_TASA,
+          idImpuesto: CVE_IMPUESTO[f.impuesto],
+          tipoImpuesto: f.tipo,
+          importeBase: String(f.base),
+          tasaCuota: f.tasaOCuota === null ? null : String(f.tasaOCuota),
+          importeImpuesto: f.importe === null ? null : String(f.importe),
+          activo: 1,
+        })),
+      );
     }
   }
 }

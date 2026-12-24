@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { date, integer, numeric, pgSchema, smallint, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import type { TratamientoIva } from "@/lib/cfdi/impuestos";
 
 /**
  * Mapeo Drizzle del schema `cfdi` (heredado de factura-facil). Los catálogos
@@ -246,8 +247,11 @@ export const productos = cfdi.table("productos", {
   /** Clave de unidad SAT (catálogo `unidad`). */
   idUnidad: integer("cve_unidad").notNull(),
   precio: numeric("precio", { precision: 18, scale: 4 }).notNull(),
-  /** 1 = IVA 16% trasladado, 0 = no objeto de impuesto. */
-  gravado: smallint("gravado").notNull().default(1),
+  /** Ver `TratamientoIva` en `@/lib/cfdi/impuestos` (migración 0018; sustituye a la columna `gravado`). */
+  iva: varchar("iva", { length: 10 }).$type<TratamientoIva>().notNull().default("16"),
+  /** Factor retenido (0.106667 = 10.6667%); NULL = sin retención. */
+  retencionIva: numeric("retencion_iva", { precision: 8, scale: 6 }),
+  retencionIsr: numeric("retencion_isr", { precision: 8, scale: 6 }),
   activo: smallint("activo").notNull().default(1),
   fechaAlta: timestamp("fecha_alta", { withTimezone: true }).notNull().defaultNow(),
 });

@@ -25,6 +25,8 @@ import {
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ROUTES } from "@/config/routes";
+import { describirRetenciones, ETIQUETA_IVA, totalesFactura } from "@/lib/cfdi/impuestos";
+import { TotalesDesglose } from "./TotalesDesglose";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { verificarEstatusCancelacionAction } from "../actions";
 import { admiteCobro, cancelacionPorConfirmar, type FacturaDetalle, type FacturaResumenRelacion, type PagoAplicado } from "../types";
@@ -129,10 +131,12 @@ export function FacturaDetalleView({
   }
 
   // El IVA se deriva del total ya timbrado menos la suma de los conceptos
-  // (en vez de recalcular 16% aquí) para que Importe + IVA cuadre siempre
-  // exacto con el Total, sin arrastrar redondeos por concepto.
+  // más lo retenido (en vez de recalcularlo aquí) para que Importe + IVA −
+  // Retenciones cuadre siempre exacto con el Total.
   const importe = factura.conceptos.reduce((acc, c) => acc + c.importe, 0);
-  const iva = factura.total !== null ? Number(factura.total) - importe : null;
+  const { retencionIsr, retencionIva } = totalesFactura(factura.conceptos);
+  const retenciones = retencionIsr + retencionIva;
+  const iva = factura.total !== null ? Number(factura.total) - importe + retenciones : null;
 
   return (
     <div className="space-y-5">
@@ -180,16 +184,22 @@ export function FacturaDetalleView({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-4 rounded-xl border border-line bg-cloud/40 px-4 py-3">
-          <div>
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-3 rounded-xl border border-line bg-cloud/40 px-4 py-3">
+          <div className="min-w-28 flex-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Importe</p>
             <p className="mt-0.5 font-medium text-ink">{formatoMoneda.format(importe)}</p>
           </div>
-          <div>
+          <div className="min-w-28 flex-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">IVA</p>
             <p className="mt-0.5 font-medium text-ink">{iva !== null ? formatoMoneda.format(iva) : "—"}</p>
           </div>
-          <div>
+          {retenciones > 0 && (
+            <div className="min-w-28 flex-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Retenciones</p>
+              <p className="mt-0.5 font-medium text-ink">{formatoMoneda.format(-retenciones)}</p>
+            </div>
+          )}
+          <div className="min-w-28 flex-1">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Total</p>
             <p className="mt-0.5 font-bold text-ink">{factura.total ? formatoMoneda.format(Number(factura.total)) : "—"}</p>
           </div>
@@ -315,6 +325,7 @@ export function FacturaDetalleView({
               <tr className="border-b border-line bg-cloud/40 text-left text-xs font-semibold uppercase tracking-wide text-muted">
                 <th className="px-4 py-2.5">Concepto</th>
                 <th className="px-4 py-2.5 text-right">Cantidad</th>
+                <th className="px-4 py-2.5 text-center">IVA</th>
                 <th className="px-4 py-2.5 text-right">Importe</th>
               </tr>
             </thead>
@@ -324,16 +335,18 @@ export function FacturaDetalleView({
                   <td className="px-4 py-3">
                     <p className="font-medium text-ink">{c.descripcion}</p>
                     <p className="text-xs text-muted">
-                      {c.claveProdServ} · {c.claveUnidad}
+                      {[c.claveProdServ, c.claveUnidad, describirRetenciones(c)].filter(Boolean).join(" · ")}
                     </p>
                   </td>
                   <td className="px-4 py-3 text-right text-ink-soft">{c.cantidad}</td>
+                  <td className="px-4 py-3 text-center text-ink-soft">{ETIQUETA_IVA[c.iva]}</td>
                   <td className="px-4 py-3 text-right font-medium text-ink">{formatoMoneda.format(c.importe)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <TotalesDesglose conceptos={factura.conceptos} />
       </Card>
 
       <RecordatorioPagoModal

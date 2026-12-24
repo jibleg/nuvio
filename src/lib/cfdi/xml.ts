@@ -17,6 +17,7 @@ import {
   VERSION_CFDI_XML,
   type ComprobanteCfdi,
   type ConceptoCfdi,
+  type RetencionCfdi,
   type TrasladoCfdi,
 } from "./types";
 
@@ -32,7 +33,7 @@ import {
  */
 const DEC_COMPROBANTE = 2;
 /**
- * Exportado: `timbrar-factura.ts` tiene que calcular el `Traslado@Importe` de
+ * Exportado: `impuestos.ts` tiene que calcular el `Traslado@Importe` de
  * cada concepto con esta misma precisión (no a 2 decimales) — si redondea a
  * centavo antes de que llegue aquí, el valor ya no cae dentro de la
  * tolerancia ±0.0001 contra `Base × TasaOCuota` que exige el SAT y este
@@ -113,35 +114,78 @@ function sumaDeclarada(valores: number[], decimales: number): number {
   return valores.reduce((a, v) => a + Math.round(v * f), 0) / f;
 }
 
+/** Lo que el resumen de impuestos necesita de cada concepto. */
+type ConceptoConImpuestos = Pick<ConceptoCfdi, "importe" | "traslado" | "retenciones">;
+
 /**
  * Traslados del comprobante: el resumen agrupado por impuesto, factor y tasa.
  *
- * Los conceptos exentos quedan fuera a propósito: el SAT no los suma en los
- * traslados, solo los declara en el concepto.
+ * Los exentos forman su propio grupo, sin tasa ni importe: el CFDI 4.0 los pide
+ * en el resumen (solo Base, Impuesto y TipoFactor), aunque no suman al total.
  *
- * Base e importe se agregan desde los valores DECLARADOS en cada concepto —la
- * base a 2 decimales, el importe a 4, que es como se escriben— porque el SAT
- * valida el traslado del comprobante contra "el redondeo de la suma de los
- * importes registrados en los conceptos" con esa misma tasa. Agregar los
- * internos de mayor precisión desviaba el resultado un centavo.
+ * Base e importe se agregan desde los valores DECLARADOS en cada concepto, a 4
+ * decimales que es como se escriben, porque el SAT valida el traslado del
+ * comprobante contra "el redondeo de la suma de los importes registrados en los
+ * conceptos" con esa misma tasa. Agregar los internos de mayor precisión
+ * desviaba el resultado un centavo.
  */
-function trasladosResumen(conceptos: ConceptoCfdi[]): { clave: string; t: TrasladoCfdi; base: number; importe: number }[] {
-  const grupos = new Map<string, { clave: string; t: TrasladoCfdi; bases: number[]; importes: number[] }>();
-  for (const c of conceptos) {
-    const t = c.traslado;
-    if (!t || t.tipoFactor === FACTOR_EXENTO) continue;
+function trasladosResumen(conceptos: ConceptoConImpuestos[]): TrasladoCfdi[] {
+  const grupos = new Map<string, { t: TrasladoCfdi; bases: number[]; importes: number[] }>();
+  for (const { traslado: t } of conceptos) {
+    if (!t) continue;
     const clave = `${t.impuesto}|${t.tipoFactor}|${t.tasaOCuota}`;
-    const g = grupos.get(clave) ?? { clave, t, bases: [], importes: [] };
+    const g = grupos.get(clave) ?? { t, bases: [], importes: [] };
     g.bases.push(declarado(t.base, DEC_IMPORTE_CONCEPTO));
     g.importes.push(declarado(t.importe ?? 0, DEC_IMPORTE_CONCEPTO));
     grupos.set(clave, g);
   }
   return [...grupos.values()].map((g) => ({
-    clave: g.clave,
-    t: g.t,
+    ...g.t,
     base: alCentavo(sumaDeclarada(g.bases, DEC_IMPORTE_CONCEPTO)),
-    importe: alCentavo(sumaDeclarada(g.importes, DEC_IMPORTE_CONCEPTO)),
+    importe: g.t.tipoFactor === FACTOR_EXENTO ? null : alCentavo(sumaDeclarada(g.importes, DEC_IMPORTE_CONCEPTO)),
   }));
+}
+
+/** Retenciones del comprobante: solo por impuesto, sin base ni tasa (así las pide el Anexo 20). */
+function retencionesResumen(conceptos: ConceptoConImpuestos[]): { impuesto: string; importe: number }[] {
+  const grupos = new Map<string, number[]>();
+  for (const r of conceptos.flatMap((c) => c.retenciones)) {
+    grupos.set(r.impuesto, [...(grupos.get(r.impuesto) ?? []), declarado(r.importe, DEC_IMPORTE_CONCEPTO)]);
+  }
+  return [...grupos.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([impuesto, importes]) => ({ impuesto, importe: alCentavo(sumaDeclarada(importes, DEC_IMPORTE_CONCEPTO)) }));
+}
+
+/**
+ * Subtotal, impuestos agrupados y total del comprobante.
+ *
+ * Todo se redondea al centavo ANTES de combinarse, para que se cumpla al pie de
+ * la letra lo que el SAT comprueba: `Total = SubTotal − Descuento + Traslados −
+ * Retenciones` usando los valores declarados. Redondear solo al final desviaba
+ * el total un centavo cuando los importes traían fracciones de centavo y el PAC
+ * lo rechazaba con "El campo Total no corresponde con la suma del subtotal…".
+ */
+export function resumenImpuestos(conceptos: ConceptoConImpuestos[]) {
+  const subTotal = alCentavo(
+    sumaDeclarada(
+      conceptos.map((c) => declarado(c.importe, DEC_IMPORTE_CONCEPTO)),
+      DEC_IMPORTE_CONCEPTO,
+    ),
+  );
+  const traslados = trasladosResumen(conceptos);
+  const retenciones = retencionesResumen(conceptos);
+  const suma = (importes: number[]) => alCentavo(sumaDeclarada(importes, DEC_COMPROBANTE));
+  const totalTraslados = suma(traslados.map((t) => t.importe ?? 0));
+  const totalRetenciones = suma(retenciones.map((r) => r.importe));
+  return {
+    subTotal,
+    traslados,
+    retenciones,
+    totalTraslados,
+    totalRetenciones,
+    total: suma([subTotal, totalTraslados, -totalRetenciones]),
+  };
 }
 
 /**
@@ -164,6 +208,16 @@ function xmlTraslado(t: TrasladoCfdi, decimales: number): string {
   ])}/>`;
 }
 
+function xmlRetencion(r: RetencionCfdi): string {
+  return `<cfdi:Retencion ${attrs([
+    ["Base", num(r.base, DEC_IMPORTE_CONCEPTO)],
+    ["Impuesto", r.impuesto],
+    ["TipoFactor", r.tipoFactor],
+    ["TasaOCuota", num(r.tasaOCuota, DEC_TASA)],
+    ["Importe", num(r.importe, DEC_IMPORTE_CONCEPTO)],
+  ])}/>`;
+}
+
 /**
  * `decimalesValorUnitario` es lo único elegible por factura (ver
  * `facturacion/types.ts`, 2 a 6, default 2): es el precio tal como se
@@ -183,10 +237,16 @@ function xmlConcepto(c: ConceptoCfdi, decimalesValorUnitario: number): string {
     ["Descuento", num(0, DEC_COMPROBANTE)],
     ["ObjetoImp", c.objetoImp],
   ]);
-  if (!c.traslado) return `<cfdi:Concepto ${cabecera}/>`;
+  if (!c.traslado && c.retenciones.length === 0) return `<cfdi:Concepto ${cabecera}/>`;
+  // En el concepto van primero los traslados; en el comprobante es al revés.
+  const traslados = c.traslado
+    ? `<cfdi:Traslados>${xmlTraslado(c.traslado, DEC_IMPORTE_CONCEPTO)}</cfdi:Traslados>`
+    : "";
+  const retenciones =
+    c.retenciones.length > 0 ? `<cfdi:Retenciones>${c.retenciones.map(xmlRetencion).join("")}</cfdi:Retenciones>` : "";
   return (
     `<cfdi:Concepto ${cabecera}>` +
-    `<cfdi:Impuestos><cfdi:Traslados>${xmlTraslado(c.traslado, DEC_IMPORTE_CONCEPTO)}</cfdi:Traslados></cfdi:Impuestos>` +
+    `<cfdi:Impuestos>${traslados}${retenciones}</cfdi:Impuestos>` +
     `</cfdi:Concepto>`
   );
 }
@@ -197,46 +257,27 @@ function alCentavo(valor: number): number {
 }
 
 /**
- * Traslados del comprobante (ya al centavo) y su total.
- *
- * El total agrega los importes de los grupos tal como se escriben, para que
- * `TotalImpuestosTrasladados` sea exactamente la suma de los `Traslado` que
- * lleva debajo.
+ * Bloque de impuestos del comprobante. Se omite si ningún concepto causa
+ * impuestos, y cada total se omite si no hay nada que sumar en él (con solo
+ * exentos, `TotalImpuestosTrasladados` no debe existir).
  */
-function impuestosComprobante(conceptos: ConceptoCfdi[]) {
-  const grupos = trasladosResumen(conceptos);
-  return { grupos, total: alCentavo(sumaDeclarada(grupos.map((g) => g.importe), DEC_COMPROBANTE)) };
-}
-
-/** Bloque de impuestos del comprobante. Se omite si no hay ningún traslado. */
-function xmlImpuestos(conceptos: ConceptoCfdi[]): string {
-  const { grupos, total } = impuestosComprobante(conceptos);
-  if (grupos.length === 0) return "";
-  const traslados = grupos
-    .map((g) => xmlTraslado({ ...g.t, base: g.base, importe: g.importe }, DEC_COMPROBANTE))
+function xmlImpuestos(r: ReturnType<typeof resumenImpuestos>): string {
+  if (r.traslados.length === 0 && r.retenciones.length === 0) return "";
+  const hayTasa = r.traslados.some((t) => t.tipoFactor !== FACTOR_EXENTO);
+  const totales = attrs([
+    ["TotalImpuestosRetenidos", r.retenciones.length > 0 ? num(r.totalRetenciones, DEC_COMPROBANTE) : null],
+    ["TotalImpuestosTrasladados", hayTasa ? num(r.totalTraslados, DEC_COMPROBANTE) : null],
+  ]);
+  const retenciones = r.retenciones
+    .map((x) => `<cfdi:Retencion ${attrs([["Impuesto", x.impuesto], ["Importe", num(x.importe, DEC_COMPROBANTE)]])}/>`)
     .join("");
+  const traslados = r.traslados.map((t) => xmlTraslado(t, DEC_COMPROBANTE)).join("");
   return (
-    `<cfdi:Impuestos TotalImpuestosTrasladados="${num(total, DEC_COMPROBANTE)}">` +
-    `<cfdi:Traslados>${traslados}</cfdi:Traslados>` +
+    `<cfdi:Impuestos${totales ? ` ${totales}` : ""}>` +
+    (retenciones ? `<cfdi:Retenciones>${retenciones}</cfdi:Retenciones>` : "") +
+    (traslados ? `<cfdi:Traslados>${traslados}</cfdi:Traslados>` : "") +
     `</cfdi:Impuestos>`
   );
-}
-
-/**
- * Subtotal (suma de conceptos) y total (subtotal + traslados).
- *
- * Los tres se redondean al centavo ANTES de combinarse, para que se cumpla al
- * pie de la letra lo que el SAT comprueba: `Total = SubTotal − Descuento +
- * Traslados − Retenciones` usando los valores declarados. Redondear solo al
- * final desviaba el total un centavo cuando los importes traían fracciones de
- * centavo —precios con más de dos decimales— y el PAC lo rechazaba con "El
- * campo Total no corresponde con la suma del subtotal…".
- */
-export function totalesCfdi(conceptos: ConceptoCfdi[]): { subTotal: number; total: number } {
-  const importes = conceptos.map((c) => declarado(c.importe, DEC_IMPORTE_CONCEPTO));
-  const subTotal = alCentavo(sumaDeclarada(importes, DEC_IMPORTE_CONCEPTO));
-  const { total: impuestos } = impuestosComprobante(conceptos);
-  return { subTotal, total: alCentavo(sumaDeclarada([subTotal, impuestos], DEC_COMPROBANTE)) };
 }
 
 /**
@@ -247,7 +288,7 @@ export function totalesCfdi(conceptos: ConceptoCfdi[]): { subTotal: number; tota
  * esquema lo exige y el XSLT no lo lee.
  */
 export function construirXml(c: ComprobanteCfdi, noCertificado: string, certificadoBase64: string): string {
-  const { subTotal, total } = totalesCfdi(c.conceptos);
+  const resumen = resumenImpuestos(c.conceptos);
   const comprobante = attrs([
     ["Version", VERSION_CFDI_XML],
     ["Serie", c.serie],
@@ -257,11 +298,11 @@ export function construirXml(c: ComprobanteCfdi, noCertificado: string, certific
     ["NoCertificado", noCertificado],
     ["Certificado", certificadoBase64],
     ["CondicionesDePago", c.condicionesDePago],
-    ["SubTotal", num(subTotal, DEC_COMPROBANTE)],
+    ["SubTotal", num(resumen.subTotal, DEC_COMPROBANTE)],
     ["Descuento", num(0, DEC_COMPROBANTE)],
     ["Moneda", c.moneda],
     ["TipoCambio", TIPO_CAMBIO_MXN],
-    ["Total", num(total, DEC_COMPROBANTE)],
+    ["Total", num(resumen.total, DEC_COMPROBANTE)],
     ["TipoDeComprobante", c.tipoDeComprobante],
     ["Exportacion", EXPORTACION_NO_APLICA],
     ["MetodoPago", c.metodoPago],
@@ -300,7 +341,7 @@ export function construirXml(c: ComprobanteCfdi, noCertificado: string, certific
     emisor +
     receptor +
     conceptos +
-    xmlImpuestos(c.conceptos) +
+    xmlImpuestos(resumen) +
     `</cfdi:Comprobante>`
   );
 }

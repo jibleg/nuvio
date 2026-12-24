@@ -4,10 +4,12 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Box, Pencil, Plus, Search, Wrench } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { describirRetenciones, ETIQUETA_IVA } from "@/lib/cfdi/impuestos";
 import { ProductoForm } from "./ProductoForm";
 import type { ProductoListItem, TipoProducto } from "../types";
 
-const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+/** Hasta 4 decimales, los que admite el precio: con 2 se vería "$0.12 × 1,000 = $123.40". */
+const formatoPrecio = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 4 });
 
 const FILTROS = [
   { id: "todos", label: "Todos" },
@@ -137,9 +139,14 @@ export function ProductosAdmin({
                   </p>
                 </td>
                 <td className="px-5 py-3.5 text-right font-semibold tabular-nums text-ink">
-                  {formatoMoneda.format(producto.precio)}
+                  {formatoPrecio.format(producto.precio)}
                 </td>
-                <td className="px-5 py-3.5 text-xs text-ink-soft">{producto.gravado ? "16%" : "No objeto"}</td>
+                <td className="px-5 py-3.5 text-xs text-ink-soft">
+                  {ETIQUETA_IVA[producto.iva]}
+                  {describirRetenciones(producto) && (
+                    <span className="block text-muted">{describirRetenciones(producto)}</span>
+                  )}
+                </td>
                 <td className="px-5 py-3.5">
                   <span
                     className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${

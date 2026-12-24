@@ -6,6 +6,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { AlertCircle, Loader2, Save } from "lucide-react";
 import { ClaveSearchInput } from "@/components/ui/ClaveSearchInput";
+import { ImpuestosFields } from "@/components/ui/ImpuestosFields";
+import { IMPUESTOS_POR_DEFECTO, type ImpuestosConcepto } from "@/lib/cfdi/impuestos";
 import {
   buscarClaveProdServProductoAction,
   buscarClaveUnidadProductoAction,
@@ -36,7 +38,6 @@ const clientSchema = z.object({
     .string()
     .trim()
     .refine((v) => Number.isFinite(Number(v)) && Number(v) > 0, "Precio mayor a 0"),
-  gravado: z.boolean(),
 });
 type FormValues = z.infer<typeof clientSchema>;
 
@@ -66,17 +67,20 @@ export function ProductoForm({
       idServicio: initial?.idServicio ?? 0,
       idUnidad: initial?.idUnidad ?? 0,
       precio: initial ? String(initial.precio) : "",
-      gravado: initial?.gravado ?? true,
     },
   });
   const tipo = watch("tipo");
-  const gravado = watch("gravado");
 
   const [claveProdServ, setClaveProdServ] = useState(
     initial ? etiqueta(initial.claveProdServ, initial.descripcionProdServ) : "",
   );
   const [claveUnidad, setClaveUnidad] = useState(
     initial ? etiqueta(initial.claveUnidad, initial.descripcionUnidad) : "",
+  );
+  const [impuestos, setImpuestos] = useState<ImpuestosConcepto>(
+    initial
+      ? { iva: initial.iva, retencionIva: initial.retencionIva, retencionIsr: initial.retencionIsr }
+      : IMPUESTOS_POR_DEFECTO,
   );
   const [activo, setActivo] = useState(initial?.activo ?? true);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -87,8 +91,8 @@ export function ProductoForm({
     startTransition(async () => {
       const result =
         mode === "create"
-          ? await createProductoAction(values)
-          : await updateProductoAction(initial!.id, { ...values, activo });
+          ? await createProductoAction({ ...values, ...impuestos })
+          : await updateProductoAction(initial!.id, { ...values, ...impuestos, activo });
       if ("error" in result) {
         setServerError(result.error);
         return;
@@ -162,12 +166,7 @@ export function ProductoForm({
         </Field>
       </div>
 
-      <SwitchRow
-        titulo="IVA 16%"
-        descripcion="Desactívalo solo si no es objeto de impuesto."
-        isOn={gravado}
-        onToggle={() => setValue("gravado", !gravado)}
-      />
+      <ImpuestosFields valor={impuestos} onChange={setImpuestos} />
       {mode === "edit" && (
         <SwitchRow
           titulo="Activo"

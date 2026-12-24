@@ -5,14 +5,17 @@
  * el receptor siempre es un `contactos_facturacion` (nunca `empresas`, ver
  * el comentario en `src/lib/db/schema/cfdi.ts` sobre `cveEmpresa`).
  *
- * MVP: solo comprobantes de Ingreso, IVA trasladado a tasa 16% por concepto
- * (sin exentos, IEPS ni retenciones), 2 decimales fijos. Cancelación vive en
+ * Solo comprobantes de Ingreso. Impuestos por concepto: IVA 16/8/0%, exento o
+ * no objeto, y retenciones de IVA e ISR (ver `@/lib/cfdi/impuestos`); sin IEPS
+ * ni impuestos locales. Cancelación vive en
  * `use-cases/cancelar-factura.ts` (Fase 2).
  */
 
+import type { ImpuestosConcepto } from "@/lib/cfdi/impuestos";
+
 export type EstadoFactura = "borrador" | "timbrada" | "cancelada";
 
-export type ConceptoInput = {
+export type ConceptoInput = ImpuestosConcepto & {
   idServicio: number;
   claveProdServ: string;
   idUnidad: number;
@@ -20,8 +23,6 @@ export type ConceptoInput = {
   descripcion: string;
   cantidad: number;
   valorUnitario: number;
-  /** true = aplica IVA 16% trasladado; false = no objeto de impuesto. */
-  gravado: boolean;
 };
 
 export type FacturaListItem = {
@@ -188,7 +189,7 @@ export type FacturaPorPagar = {
   receptorRfc: string | null;
   idContactoFacturacion: number;
   fechaTimbrado: string | null;
-  /** Total con IVA del CFDI de ingreso. */
+  /** Total del CFDI de ingreso: con IVA y ya sin lo retenido. */
   total: number;
   /** Suma de lo ya pagado por complementos previos (borrador o timbrados) vivos. */
   pagado: number;

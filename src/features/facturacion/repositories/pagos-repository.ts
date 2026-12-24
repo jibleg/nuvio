@@ -1,7 +1,9 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { concepto, conceptoImpuestos, documentoRelacionado, empresas, factura, formaPago, pago } from "@/lib/db/schema";
+import { concepto, conceptoImpuestos, documentoRelacionado, empresas, factura, formaPago, impuesto, pago } from "@/lib/db/schema";
 import { ahoraCfdi } from "@/lib/cfdi/fecha";
+import { FACTOR_EXENTO, FACTOR_TASA, type RetencionCfdi, type TrasladoCfdi } from "@/lib/cfdi/types";
+import { numero } from "@/lib/cfdi/xml";
 import {
   CVE_METODO_PPD,
   CVE_USO_CP01,
@@ -15,6 +17,9 @@ import {
   type PagoListItem,
 } from "../types";
 import { TIPO_COMPROBANTE_INGRESO, toAmbiente, toEstado } from "./facturas-repository";
+
+/** Mismo redondeo que el XML. */
+const alCentavo = (valor: number) => Number(numero(valor, 2));
 
 /** Sentinela `N` (-1) del esquema heredado: usado en columnas NOT NULL de la cabecera que no aplican a un comprobante tipo Pago. */
 const NA = -1;
@@ -561,9 +566,9 @@ export async function getDatosParaTimbrarPago(idFactura: number, idCliente: numb
     .innerJoin(pago, eq(pago.id, documentoRelacionado.idPago))
     .where(and(eq(pago.idFacturaComplemento, idFactura), eq(documentoRelacionado.activo, 1)));
 
-  // Base gravada e IVA REALES de cada ingreso (suma de sus conceptos/impuestos,
-  // no una suposición de "todo al 16%": un ingreso puede mezclar conceptos
-  // exentos y gravados). El total viene de `factura.importe` (ya timbrado).
+  // Impuestos REALES de cada ingreso, agrupados como los declara su CFDI: un
+  // ingreso puede mezclar tasas, exentos y retenciones. El total viene de
+  // `factura.importe` (ya timbrado, neto de retenciones, que es lo que se cobra).
   const idsIngresos = documentos.map((d) => d.idFacturaIngreso);
   const totales =
     idsIngresos.length === 0
@@ -572,26 +577,50 @@ export async function getDatosParaTimbrarPago(idFactura: number, idCliente: numb
           .select({ id: factura.id, total: factura.importe })
           .from(factura)
           .where(inArray(factura.id, idsIngresos));
-  const impuestosPorFactura =
+  const impuestosIngresos =
     idsIngresos.length === 0
       ? []
       : await db
           .select({
             idFactura: concepto.idFactura,
-            gravado: sql<string>`coalesce(sum(${concepto.importe}) filter (where ${conceptoImpuestos.idImpuesto} is not null), 0)`,
-            iva: sql<string>`coalesce(sum(${conceptoImpuestos.importeImpuesto}), 0)`,
+            esRetencion: sql<boolean>`${conceptoImpuestos.tipoImpuesto} = 1`,
+            impuesto: impuesto.clave,
+            tasa: conceptoImpuestos.tasaCuota,
+            exento: sql<boolean>`${conceptoImpuestos.idFactor} = 3`,
+            base: sql<string>`sum(${conceptoImpuestos.importeBase})`,
           })
-          .from(concepto)
-          .leftJoin(conceptoImpuestos, and(eq(conceptoImpuestos.idConcepto, concepto.id), eq(conceptoImpuestos.activo, 1)))
-          .where(and(inArray(concepto.idFactura, idsIngresos), eq(concepto.activo, 1)))
-          .groupBy(concepto.idFactura);
+          .from(conceptoImpuestos)
+          .innerJoin(concepto, eq(concepto.id, conceptoImpuestos.idConcepto))
+          .innerJoin(impuesto, eq(impuesto.id, conceptoImpuestos.idImpuesto))
+          .where(and(inArray(concepto.idFactura, idsIngresos), eq(concepto.activo, 1), eq(conceptoImpuestos.activo, 1)))
+          .groupBy(
+            concepto.idFactura,
+            conceptoImpuestos.tipoImpuesto,
+            impuesto.clave,
+            conceptoImpuestos.tasaCuota,
+            conceptoImpuestos.idFactor,
+          )
+          .orderBy(asc(impuesto.clave), desc(conceptoImpuestos.tasaCuota));
 
   const documentosConImpuesto = documentos.map((d) => {
     const total = Number(totales.find((t) => t.id === d.idFacturaIngreso)?.total ?? 0);
-    const impuestos = impuestosPorFactura.find((i) => i.idFactura === d.idFacturaIngreso);
-    const gravado = Number(impuestos?.gravado ?? 0);
-    const iva = Number(impuestos?.iva ?? 0);
     const fraccion = total > 0 ? Number(d.importePagado) / total : 0;
+    const propios = impuestosIngresos
+      .filter((i) => i.idFactura === d.idFacturaIngreso)
+      .map((i) => {
+        // Importe = Base × Tasa sobre la base ya redondeada: es la cuenta que valida el SAT.
+        const base = alCentavo(Number(i.base) * fraccion);
+        const tasa = Number(i.tasa);
+        return {
+          esRetencion: i.esRetencion,
+          exento: i.exento,
+          base,
+          impuesto: i.impuesto,
+          tipoFactor: i.exento ? FACTOR_EXENTO : FACTOR_TASA,
+          tasaOCuota: tasa,
+          importe: alCentavo(base * tasa),
+        };
+      });
     return {
       idDocumento: d.folioFiscal ?? "",
       serie: d.serie,
@@ -600,8 +629,10 @@ export async function getDatosParaTimbrarPago(idFactura: number, idCliente: numb
       impSaldoAnt: Number(d.importeSaldo),
       impPagado: Number(d.importePagado),
       impSaldoInsoluto: Number(d.importeInsoluto),
-      base: Number((gravado * fraccion).toFixed(2)),
-      importe: Number((iva * fraccion).toFixed(2)),
+      traslados: propios
+        .filter((i) => !i.esRetencion)
+        .map((i): TrasladoCfdi => (i.exento ? { ...i, tasaOCuota: null, importe: null } : i)),
+      retenciones: propios.filter((i): i is typeof i & RetencionCfdi => i.esRetencion),
     };
   });
 

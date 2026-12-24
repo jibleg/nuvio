@@ -3,11 +3,12 @@ import { cadenaOriginal } from "@/lib/cfdi/cadena";
 import { listFormasPago, listMetodosPago, listMonedas, listRegimenesFiscales, listUsosCfdi } from "@/lib/cfdi/catalogos";
 import { decryptSecret } from "@/lib/crypto/secrets";
 import { ahoraCfdi, fechaCfdi } from "@/lib/cfdi/fecha";
+import { errorImpuestos, impuestosCfdi, totalesFactura } from "@/lib/cfdi/impuestos";
 import { leerLlavePrivada, sellar } from "@/lib/cfdi/sello";
 import { datosTimbre } from "@/lib/cfdi/tfd";
 import { CLAVE_MONEDA_MXN, OBJETO_IMP_NO, OBJETO_IMP_SI } from "@/lib/cfdi/types";
 import type { ComprobanteCfdi, ConceptoCfdi } from "@/lib/cfdi/types";
-import { conSello, construirXml, DEC_IMPORTE_CONCEPTO, numero, SELLO_VACIO } from "@/lib/cfdi/xml";
+import { conSello, construirXml, SELLO_VACIO } from "@/lib/cfdi/xml";
 import { credencialesFinkok, type AmbienteTimbrado } from "@/lib/finkok/credenciales";
 import { timbrarConFinkok } from "@/lib/finkok/stamp";
 import { getEmisorDetalle } from "../repositories/emisor-repository";
@@ -21,11 +22,11 @@ import { siguienteFolio } from "../repositories/folios-repository";
 import type { TimbrarResult } from "../types";
 import { ERROR_SOLO_MXN } from "./validar-moneda";
 
-/** Único impuesto soportado en el MVP: IVA trasladado a tasa 16%. */
-const CLAVE_IMPUESTO_IVA = "002";
-const CLAVE_FACTOR_TASA = "Tasa";
-const TASA_IVA = 0.16;
-const DECIMALES = 2;
+/** Decimales de `ValorUnitario`: 2, o los que traiga el precio más preciso (la BD guarda hasta 4). */
+function decimalesPrecio(precios: number[]): number {
+  const decimales = precios.map((p) => (String(Number(p.toFixed(4))).split(".")[1] ?? "").length);
+  return Math.max(2, ...decimales);
+}
 
 /**
  * Timbra un borrador con Finkok, en 3 fases (idempotente ante timeouts):
@@ -55,6 +56,9 @@ export async function timbrarFacturaUseCase(
   if (facturaDetalle.conceptos.length === 0) {
     return { ok: false, error: "La factura no tiene conceptos.", puedeReintentar: false };
   }
+
+  const impuestosInvalidos = facturaDetalle.conceptos.map(errorImpuestos).find(Boolean);
+  if (impuestosInvalidos) return { ok: false, error: impuestosInvalidos, puedeReintentar: false };
 
   const emisor = await getEmisorDetalle(facturaDetalle.idEmpresaEmisora, idCliente);
   if (!emisor) return { ok: false, error: "No se pudo resolver la empresa emisora.", puedeReintentar: false };
@@ -117,22 +121,8 @@ export async function timbrarFacturaUseCase(
     descripcion: c.descripcion,
     valorUnitario: c.valorUnitario,
     importe: c.importe,
-    objetoImp: c.gravado ? OBJETO_IMP_SI : OBJETO_IMP_NO,
-    traslado: c.gravado
-      ? {
-          base: c.importe,
-          impuesto: CLAVE_IMPUESTO_IVA,
-          tipoFactor: CLAVE_FACTOR_TASA,
-          tasaOCuota: TASA_IVA,
-          // A la precisión con la que `xml.ts` ESCRIBE Base/Importe del
-          // concepto (4 decimales), no a centavo: redondear a 2 aquí desvía
-          // el importe hasta 0.005 de `Base × TasaOCuota`, muy por fuera de
-          // la tolerancia ±0.0001 que valida el SAT — "El valor del campo
-          // .../Traslado@Importe... no se encuentra entre el límite inferior
-          // y superior permitido" (visto en producción, factura 613).
-          importe: Number(numero(c.importe * TASA_IVA, DEC_IMPORTE_CONCEPTO)),
-        }
-      : null,
+    objetoImp: c.iva === "no_objeto" ? OBJETO_IMP_NO : OBJETO_IMP_SI,
+    ...impuestosCfdi(c.importe, c),
   }));
 
   let xmlSellado = await getXmlPrevio(idFactura);
@@ -168,7 +158,7 @@ export async function timbrarFacturaUseCase(
         usoCfdi: claveUso,
       },
       conceptos: conceptosCfdi,
-      decimales: DECIMALES,
+      decimales: decimalesPrecio(conceptosCfdi.map((c) => c.valorUnitario)),
     };
 
     const xmlSinSello = construirXml(comprobante, csd.numeroCertificado, csd.cer.toString("base64"));
@@ -205,11 +195,6 @@ export async function timbrarFacturaUseCase(
   }
 
   const datos = datosTimbre(resultado.xml);
-  const importeConceptos = facturaDetalle.conceptos.reduce((acc, c) => acc + c.importe, 0);
-  const importeIva = facturaDetalle.conceptos
-    .filter((c) => c.gravado)
-    .reduce((acc, c) => acc + Math.round(c.importe * TASA_IVA * 100) / 100, 0);
-
   await marcarTimbrada(idFactura, {
     xmlFinal: resultado.xml,
     uuid: resultado.uuid,
@@ -226,7 +211,7 @@ export async function timbrarFacturaUseCase(
     idRegimen: idRegimenReceptor,
     codigoPostalReceptor: cpReceptor,
     cpExpedicion: cpEmisor,
-    importe: datos.total ?? Math.round((importeConceptos + importeIva) * 100) / 100,
+    importe: datos.total ?? totalesFactura(facturaDetalle.conceptos).total,
   });
 
   return { ok: true };

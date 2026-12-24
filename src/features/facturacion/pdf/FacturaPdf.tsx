@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View, Image, Link } from "@react-pdf/renderer";
 import type { DatosTimbre } from "@/lib/cfdi/tfd";
 import { env } from "@/lib/env";
+import { describirRetenciones, ETIQUETA_IVA, impuestosCfdi, totalesFactura } from "@/lib/cfdi/impuestos";
 import { cantidadEnLetras } from "@/lib/cfdi/numero-a-letras";
 import type { FacturaDetalle } from "../types";
 import { NUVIO_ICON_DATA_URL } from "./nuvio-assets";
@@ -88,6 +89,7 @@ const styles = StyleSheet.create({
     fontSize: 8,
   },
   colDescripcion: { flex: 1 },
+  retenciones: { fontSize: 7, color: MUTED, marginTop: 1 },
   colClave: { width: 44 },
   colUnidad: { width: 32 },
   colCantidad: { width: 30, textAlign: "right" },
@@ -169,6 +171,8 @@ const styles = StyleSheet.create({
 });
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+/** Hasta 4 decimales, los que admite el precio: con 2 se vería "$0.12 × 1,000 = $123.40". */
+const formatoPrecio = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 4 });
 
 /** Una fila indivisible más alta que la hoja se recortaría: solo esas (por saltos de línea; ~40 caracteres por renglón) pueden partirse. */
 function esDescripcionEnorme(descripcion: string): boolean {
@@ -209,11 +213,7 @@ export function FacturaPdfDocument({
   const esBorrador = !timbre;
   /** Timbrada, pero contra el ambiente de pruebas (sandbox) del PAC: el folio fiscal existe pero no tiene validez fiscal ante el SAT. */
   const esPrueba = !esBorrador && factura.ambienteTimbrado === "sandbox";
-  const subtotal = factura.conceptos.reduce((acc, c) => acc + c.importe, 0);
-  const gravado = factura.conceptos.filter((c) => c.gravado).reduce((acc, c) => acc + c.importe, 0);
-  const exento = subtotal - gravado;
-  const iva = Math.round(gravado * 0.16 * 100) / 100;
-  const total = subtotal + iva;
+  const { subtotal, traslados, retencionIsr, retencionIva, total } = totalesFactura(factura.conceptos);
 
   return (
     <Document>
@@ -332,16 +332,20 @@ export function FacturaPdfDocument({
               <Text style={styles.colIva}>IVA</Text>
             </View>
             {factura.conceptos.map((c, i) => {
-              const ivaConcepto = c.gravado ? Math.round(c.importe * 0.16 * 100) / 100 : null;
+              const { traslado } = impuestosCfdi(c.importe, c);
+              const retenciones = describirRetenciones(c);
               return (
                 <View key={i} style={styles.tablaFila} wrap={esDescripcionEnorme(c.descripcion)}>
-                  <Text style={styles.colDescripcion}>{c.descripcion}</Text>
+                  <View style={styles.colDescripcion}>
+                    <Text>{c.descripcion}</Text>
+                    {retenciones !== "" && <Text style={styles.retenciones}>{retenciones}</Text>}
+                  </View>
                   <Text style={styles.colClave}>{c.claveProdServ}</Text>
                   <Text style={styles.colUnidad}>{c.claveUnidad}</Text>
                   <Text style={styles.colCantidad}>{c.cantidad}</Text>
-                  <Text style={styles.colPrecio}>{formatoMoneda.format(c.valorUnitario)}</Text>
+                  <Text style={styles.colPrecio}>{formatoPrecio.format(c.valorUnitario)}</Text>
                   <Text style={styles.colImporte}>{formatoMoneda.format(c.importe)}</Text>
-                  <Text style={styles.colIva}>{ivaConcepto !== null ? formatoMoneda.format(ivaConcepto) : "Exento"}</Text>
+                  <Text style={styles.colIva}>{traslado && traslado.importe !== null ? formatoMoneda.format(traslado.importe) : ETIQUETA_IVA[c.iva]}</Text>
                 </View>
               );
             })}
@@ -357,16 +361,26 @@ export function FacturaPdfDocument({
                 <Text style={styles.totalEtiqueta}>Subtotal</Text>
                 <Text>{formatoMoneda.format(subtotal)}</Text>
               </View>
-              {exento > 0 && (
+              {traslados.map((t) => (
+                <View key={t.iva} style={styles.totalLinea}>
+                  <Text style={styles.totalEtiqueta}>
+                    {t.iva === "exento" ? "Importe exento de IVA" : `IVA ${ETIQUETA_IVA[t.iva]}`}
+                  </Text>
+                  <Text>{formatoMoneda.format(t.iva === "exento" ? t.base : t.importe)}</Text>
+                </View>
+              ))}
+              {retencionIsr > 0 && (
                 <View style={styles.totalLinea}>
-                  <Text style={styles.totalEtiqueta}>Importe exento</Text>
-                  <Text>{formatoMoneda.format(exento)}</Text>
+                  <Text style={styles.totalEtiqueta}>ISR retenido</Text>
+                  <Text>-{formatoMoneda.format(retencionIsr)}</Text>
                 </View>
               )}
-              <View style={styles.totalLinea}>
-                <Text style={styles.totalEtiqueta}>IVA 16%</Text>
-                <Text>{formatoMoneda.format(iva)}</Text>
-              </View>
+              {retencionIva > 0 && (
+                <View style={styles.totalLinea}>
+                  <Text style={styles.totalEtiqueta}>IVA retenido</Text>
+                  <Text>-{formatoMoneda.format(retencionIva)}</Text>
+                </View>
+              )}
               <Text style={styles.totalFinal}>Total {formatoMoneda.format(total)}</Text>
             </View>
           </View>

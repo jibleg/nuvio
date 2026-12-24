@@ -14,7 +14,8 @@ export const EXPORTACION_NO_APLICA = "01";
 /** `ObjetoImp`: 02 = sí objeto de impuesto; 01 = no objeto. */
 export const OBJETO_IMP_SI = "02";
 export const OBJETO_IMP_NO = "01";
-/** `Impuesto`: 002 = IVA. */
+/** `Impuesto`: 001 = ISR, 002 = IVA. */
+export const IMPUESTO_ISR = "001";
 export const IMPUESTO_IVA = "002";
 /**
  * `TipoFactor`, tal como los escribe el SAT.
@@ -42,6 +43,15 @@ export interface TrasladoCfdi {
   importe: number | null;
 }
 
+/** Una retención de un concepto. A diferencia del traslado, siempre lleva tasa e importe. */
+export interface RetencionCfdi {
+  base: number;
+  impuesto: string;
+  tipoFactor: string;
+  tasaOCuota: number;
+  importe: number;
+}
+
 export interface ConceptoCfdi {
   claveProdServ: string;
   noIdentificacion: string;
@@ -53,6 +63,7 @@ export interface ConceptoCfdi {
   importe: number;
   objetoImp: string;
   traslado: TrasladoCfdi | null;
+  retenciones: RetencionCfdi[];
 }
 
 export interface EmisorCfdi {

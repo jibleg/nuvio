@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { errorImpuestos, type ImpuestosConcepto } from "@/lib/cfdi/impuestos";
+import { impuestosShape } from "@/lib/cfdi/impuestos-schema";
 
 const idRequerido = (mensaje: string) =>
   z
@@ -17,7 +19,7 @@ const codigoField = z
   .nullable()
   .default(null);
 
-export const productoFormSchema = z.object({
+const productoBase = z.object({
   tipo: z.enum(["producto", "servicio"]),
   codigo: codigoField,
   descripcion: z.string().trim().min(1, "Requerido").max(1000, "Máximo 1000 caracteres"),
@@ -27,11 +29,16 @@ export const productoFormSchema = z.object({
     .union([z.string(), z.number()])
     .transform((v) => Number(v))
     .refine((v) => Number.isFinite(v) && v > 0, "Precio mayor a 0"),
-  gravado: z.boolean(),
+  ...impuestosShape,
 });
+
+const impuestosValidos = (p: ImpuestosConcepto) => errorImpuestos(p) === null;
+const IMPUESTOS_INVALIDOS = "Las retenciones no corresponden con el IVA elegido";
+
+export const productoFormSchema = productoBase.refine(impuestosValidos, IMPUESTOS_INVALIDOS);
 export type ProductoFormInput = z.input<typeof productoFormSchema>;
 
-export const updateProductoSchema = productoFormSchema.extend({
-  activo: z.boolean(),
-});
+export const updateProductoSchema = productoBase
+  .extend({ activo: z.boolean() })
+  .refine(impuestosValidos, IMPUESTOS_INVALIDOS);
 export type UpdateProductoInput = z.input<typeof updateProductoSchema>;

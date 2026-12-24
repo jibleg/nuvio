@@ -48,6 +48,9 @@ export type ProductoBusquedaItem = CatalogoItem & ImpuestosConcepto & {
   precio: number;
 };
 
+/** Lo que devuelve el formulario al guardar: basta para prellenar un concepto sin volver a consultarlo. */
+export type ProductoGuardado = ProductoFormData & { claveProdServ: string; claveUnidad: string };
+
 export type ProductoMutationResult =
   | { ok: true; id: number }
   | { ok: false; error: string };

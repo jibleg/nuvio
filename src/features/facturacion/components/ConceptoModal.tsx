@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, Package } from "lucide-react";
+import { AlertCircle, Package, Plus } from "lucide-react";
 import { ImpuestosFields } from "@/components/ui/ImpuestosFields";
 import { Modal } from "@/components/ui/Modal";
+import { useSession } from "@/features/auth/components/SessionProvider";
+import { ProductoForm } from "@/features/productos-facturacion/components/ProductoForm";
+import { PRODUCTOS_MANAGE } from "@/features/productos-facturacion/permisos";
+import type { ProductoGuardado } from "@/features/productos-facturacion/types";
 import { IMPUESTOS_POR_DEFECTO } from "@/lib/cfdi/impuestos";
+import { notifySuccess } from "@/lib/toast";
 import { buscarClaveProdServAction, buscarClaveUnidadAction, buscarProductosCatalogoAction } from "../actions";
 import type { ConceptoInput } from "../types";
 import { ClaveSearchInput } from "@/components/ui/ClaveSearchInput";
@@ -57,20 +62,45 @@ export function ConceptoModal({
   const [error, setError] = useState<string | null>(null);
   // Tal cual vino del catálogo (sin editar): guardarlo otra vez lo duplicaría.
   const [isDelCatalogo, setIsDelCatalogo] = useState(false);
+  // El alta de producto toma el lugar del concepto en este mismo modal (sin
+  // encimar otro); lo ya capturado se conserva al volver.
+  const [creandoProducto, setCreandoProducto] = useState(false);
+  const { permisos } = useSession();
 
   useEffect(() => {
     if (open) {
       setValores(initial ?? vacio());
       setError(null);
       setIsDelCatalogo(false);
+      setCreandoProducto(false);
     }
   }, [open, initial]);
 
   function actualizar(cambios: Partial<ConceptoInput>, desdeCatalogo = false) {
     setValores((prev) => ({ ...prev, ...cambios }));
+    setError(null);
     // La cantidad es propia de cada factura, no del producto del catálogo.
     const tocaDatosDelProducto = Object.keys(cambios).some((campo) => campo !== "cantidad");
     if (tocaDatosDelProducto) setIsDelCatalogo(desdeCatalogo);
+  }
+
+  function usarProductoCreado(producto: ProductoGuardado) {
+    actualizar(
+      {
+        idServicio: producto.idServicio,
+        claveProdServ: producto.claveProdServ,
+        idUnidad: producto.idUnidad,
+        claveUnidad: producto.claveUnidad,
+        descripcion: producto.descripcion,
+        valorUnitario: producto.precio,
+        iva: producto.iva,
+        retencionIva: producto.retencionIva,
+        retencionIsr: producto.retencionIsr,
+      },
+      true,
+    );
+    setCreandoProducto(false);
+    notifySuccess(`${producto.tipo === "servicio" ? "Servicio" : "Producto"} agregado a tu catálogo.`);
   }
 
   function guardar() {
@@ -81,21 +111,49 @@ export function ConceptoModal({
 
   const importe = valores.cantidad * valores.valorUnitario;
 
+  if (creandoProducto) {
+    const volver = () => setCreandoProducto(false);
+    return (
+      <Modal
+        open={open}
+        onClose={volver}
+        title="Nuevo producto o servicio"
+        description="Se guarda en tu catálogo y se usa en este concepto."
+        size="xl"
+        closeOnOverlayClick={false}
+      >
+        <ProductoForm mode="create" onSuccess={usarProductoCreado} onCancel={volver} />
+      </Modal>
+    );
+  }
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title={initial ? "Editar concepto" : "Agregar concepto"}
       description="Producto o servicio incluido en la factura."
-      size="lg"
+      size="xl"
       closeOnOverlayClick={false}
     >
       <div className="space-y-4">
         <div className="rounded-xl border border-dashed border-brand-300/60 bg-brand-50/40 p-3.5 dark:bg-brand-500/5">
-          <span className={`${labelClass} flex items-center gap-1.5`}>
-            <Package className="h-4 w-4 text-brand-600" />
-            Desde tu catálogo de productos y servicios
-          </span>
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-ink-soft">
+              <Package className="h-4 w-4 text-brand-600" />
+              Desde tu catálogo de productos y servicios
+            </span>
+            {permisos.includes(PRODUCTOS_MANAGE) && (
+              <button
+                type="button"
+                onClick={() => setCreandoProducto(true)}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 transition-colors hover:text-brand-600 dark:text-brand-300"
+              >
+                <Plus className="h-4 w-4" />
+                Nuevo producto o servicio
+              </button>
+            )}
+          </div>
           <ClaveSearchInput
             placeholder="Buscar por descripción o código…"
             valorMostrado=""
@@ -122,7 +180,7 @@ export function ConceptoModal({
           </p>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.6fr]">
           <div>
             <span className={labelClass}>Clave producto/servicio (SAT)</span>
             <ClaveSearchInput
@@ -141,61 +199,60 @@ export function ConceptoModal({
               onSeleccionar={(item) => actualizar({ idUnidad: item.id, claveUnidad: item.clave })}
             />
           </div>
-        </div>
-
-        <div>
-          <span className={labelClass}>Descripción</span>
-          <input
-            className={inputClass}
-            value={valores.descripcion}
-            onChange={(e) => actualizar({ descripcion: e.target.value })}
-            placeholder="Lo que verá el cliente en el CFDI"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          <div>
-            <span className={labelClass}>Cantidad</span>
+          <div className="sm:col-span-2 lg:col-span-1">
+            <span className={labelClass}>Descripción</span>
             <input
-              type="number"
-              min={1}
-              step={1}
               className={inputClass}
-              value={valores.cantidad}
-              onChange={(e) => actualizar({ cantidad: Number(e.target.value) })}
+              value={valores.descripcion}
+              onChange={(e) => actualizar({ descripcion: e.target.value })}
+              placeholder="Lo que verá el cliente en el CFDI"
             />
           </div>
-          <div>
-            <span className={labelClass}>Precio unitario</span>
-            <input
-              type="number"
-              min={0}
-              step="0.01"
-              className={inputClass}
-              value={valores.valorUnitario}
-              onChange={(e) => actualizar({ valorUnitario: Number(e.target.value) })}
+        </div>
+
+        {/* El resumen va siempre visible y al lado: si apareciera al haber importe, el modal crecería y saldría scroll. */}
+        <div className="grid gap-4 lg:grid-cols-[1fr_15rem]">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <div>
+                <span className={labelClass}>Cantidad</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  className={inputClass}
+                  value={valores.cantidad}
+                  onChange={(e) => actualizar({ cantidad: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <span className={labelClass}>Precio unitario</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  className={inputClass}
+                  value={valores.valorUnitario}
+                  onChange={(e) => actualizar({ valorUnitario: Number(e.target.value) })}
+                />
+              </div>
+              <div>
+                <span className={labelClass}>Importe</span>
+                <input className={inputClass} disabled value={formatoMoneda.format(importe)} />
+              </div>
+            </div>
+            <ImpuestosFields
+              valor={{ iva: valores.iva, retencionIva: valores.retencionIva, retencionIsr: valores.retencionIsr }}
+              onChange={actualizar}
             />
           </div>
-          <div>
-            <span className={labelClass}>Importe</span>
-            <input className={inputClass} disabled value={formatoMoneda.format(importe)} />
+          <div className="rounded-xl border border-line bg-cloud/40 p-3.5">
+            <span className={labelClass}>Resumen</span>
+            <TotalesDesglose conceptos={[{ ...valores, importe }]} className="w-full" />
           </div>
         </div>
 
-        <ImpuestosFields
-          valor={{ iva: valores.iva, retencionIva: valores.retencionIva, retencionIsr: valores.retencionIsr }}
-          onChange={actualizar}
-        />
-        {importe > 0 && <TotalesDesglose conceptos={[{ ...valores, importe }]} />}
-
-        {error && (
-          <p className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-medium text-red-500">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
-          </p>
-        )}
-
-        <div className="flex items-center gap-3 border-t border-line pt-4">
+        <div className="flex min-h-[59px] flex-wrap items-center gap-3 border-t border-line pt-4">
           <button
             type="button"
             onClick={guardar}
@@ -210,6 +267,12 @@ export function ConceptoModal({
           >
             Cancelar
           </button>
+          {error && (
+            <p className="flex min-w-0 flex-1 basis-56 items-center gap-2 text-sm font-medium text-red-500">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {error}
+            </p>
+          )}
           {!isDelCatalogo && (
             <GuardarEnCatalogoButton concepto={valores} validar={() => validar(valores)} onError={setError} />
           )}

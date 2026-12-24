@@ -3,7 +3,14 @@ import { ETIQUETA_IVA, totalesFactura, type ImpuestosConcepto } from "@/lib/cfdi
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
 /** Subtotal, impuestos y total de una factura, tal como los declara su CFDI. */
-export function TotalesDesglose({ conceptos }: { conceptos: (ImpuestosConcepto & { importe: number })[] }) {
+export function TotalesDesglose({
+  conceptos,
+  className = "mt-4 ml-auto w-fit",
+}: {
+  conceptos: (ImpuestosConcepto & { importe: number })[];
+  /** Ancho y posición; por defecto, a la derecha bajo la tabla de conceptos. */
+  className?: string;
+}) {
   const t = totalesFactura(conceptos);
   const lineas: [string, number][] = [
     ["Subtotal", t.subtotal],
@@ -15,7 +22,7 @@ export function TotalesDesglose({ conceptos }: { conceptos: (ImpuestosConcepto &
   if (t.retencionIva > 0) lineas.push(["IVA retenido", -t.retencionIva]);
 
   return (
-    <dl className="mt-4 ml-auto w-fit space-y-1 text-sm">
+    <dl className={`space-y-1 text-sm ${className}`}>
       {lineas.map(([etiqueta, importe]) => (
         <div key={etiqueta} className="flex justify-between gap-8 text-ink-soft">
           <dt>{etiqueta}</dt>

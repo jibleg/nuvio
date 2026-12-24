@@ -14,7 +14,7 @@ import {
   createProductoAction,
   updateProductoAction,
 } from "../actions";
-import type { ProductoListItem } from "../types";
+import type { ProductoGuardado, ProductoListItem } from "../types";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
@@ -32,14 +32,16 @@ const clientSchema = z.object({
     .max(20, "Máximo 20 caracteres")
     .refine((v) => !/\s/.test(v), "Sin espacios"),
   descripcion: z.string().trim().min(1, "Requerido").max(1000, "Máximo 1000 caracteres"),
-  idServicio: z.number().int().positive("Selecciona una clave de producto/servicio"),
-  idUnidad: z.number().int().positive("Selecciona una clave de unidad"),
+  idServicio: z.number().int().positive("Requerido"),
+  idUnidad: z.number().int().positive("Requerido"),
   precio: z
     .string()
     .trim()
     .refine((v) => Number.isFinite(Number(v)) && Number(v) > 0, "Precio mayor a 0"),
 });
 type FormValues = z.infer<typeof clientSchema>;
+
+type ClaveElegida = { clave: string; descripcion: string | null };
 
 export function ProductoForm({
   mode,
@@ -49,7 +51,7 @@ export function ProductoForm({
 }: {
   mode: "create" | "edit";
   initial?: ProductoListItem;
-  onSuccess: () => void;
+  onSuccess: (guardado: ProductoGuardado) => void;
   onCancel: () => void;
 }) {
   const {
@@ -71,12 +73,14 @@ export function ProductoForm({
   });
   const tipo = watch("tipo");
 
-  const [claveProdServ, setClaveProdServ] = useState(
-    initial ? etiqueta(initial.claveProdServ, initial.descripcionProdServ) : "",
-  );
-  const [claveUnidad, setClaveUnidad] = useState(
-    initial ? etiqueta(initial.claveUnidad, initial.descripcionUnidad) : "",
-  );
+  const [claveProdServ, setClaveProdServ] = useState<ClaveElegida>({
+    clave: initial?.claveProdServ ?? "",
+    descripcion: initial?.descripcionProdServ ?? null,
+  });
+  const [claveUnidad, setClaveUnidad] = useState<ClaveElegida>({
+    clave: initial?.claveUnidad ?? "",
+    descripcion: initial?.descripcionUnidad ?? null,
+  });
   const [impuestos, setImpuestos] = useState<ImpuestosConcepto>(
     initial
       ? { iva: initial.iva, retencionIva: initial.retencionIva, retencionIsr: initial.retencionIsr }
@@ -97,34 +101,40 @@ export function ProductoForm({
         setServerError(result.error);
         return;
       }
-      onSuccess();
+      onSuccess({
+        ...values,
+        ...impuestos,
+        codigo: values.codigo.toUpperCase() || null,
+        precio: Number(values.precio),
+        claveProdServ: claveProdServ.clave,
+        claveUnidad: claveUnidad.clave,
+      });
     });
   };
 
   return (
     <form onSubmit={handleSubmit(onValid)} className="space-y-4" noValidate>
-      <div>
-        <span className={labelClass}>Tipo</span>
-        <div className="inline-flex rounded-full border border-line bg-cloud/60 p-1">
-          {(["servicio", "producto"] as const).map((opcion) => (
-            <button
-              key={opcion}
-              type="button"
-              onClick={() => setValue("tipo", opcion)}
-              className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                tipo === opcion
-                  ? "bg-brand-700 text-white dark:bg-brand-600 dark:text-brand-950"
-                  : "text-ink-soft hover:text-brand-600"
-              }`}
-            >
-              {opcion === "servicio" ? "Servicio" : "Producto"}
-            </button>
-          ))}
+      <div className="grid gap-4 sm:grid-cols-[auto_1fr_1fr]">
+        <div>
+          <span className={labelClass}>Tipo</span>
+          <div className="inline-flex rounded-full border border-line bg-cloud/60 p-1">
+            {(["servicio", "producto"] as const).map((opcion) => (
+              <button
+                key={opcion}
+                type="button"
+                onClick={() => setValue("tipo", opcion)}
+                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                  tipo === opcion
+                    ? "bg-brand-700 text-white dark:bg-brand-600 dark:text-brand-950"
+                    : "text-ink-soft hover:text-brand-600"
+                }`}
+              >
+                {opcion === "servicio" ? "Servicio" : "Producto"}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-        <Field label="Código interno (opcional)" error={errors.codigo?.message}>
+        <Field label="Código (opcional)" error={errors.codigo?.message}>
           <input className={`${inputClass} uppercase`} placeholder="SKU-001" {...register("codigo")} />
         </Field>
         <Field label="Precio unitario (sin IVA)" error={errors.precio?.message}>
@@ -145,22 +155,22 @@ export function ProductoForm({
         <Field label="Clave producto/servicio (SAT)" error={errors.idServicio?.message}>
           <ClaveSearchInput
             placeholder="Buscar clave o descripción…"
-            valorMostrado={claveProdServ}
+            valorMostrado={etiqueta(claveProdServ)}
             buscar={buscarClaveProdServProductoAction}
             onSeleccionar={(item) => {
               setValue("idServicio", item.id, { shouldValidate: true });
-              setClaveProdServ(etiqueta(item.clave, item.descripcion));
+              setClaveProdServ({ clave: item.clave, descripcion: item.descripcion });
             }}
           />
         </Field>
         <Field label="Clave unidad (SAT)" error={errors.idUnidad?.message}>
           <ClaveSearchInput
             placeholder="Buscar unidad…"
-            valorMostrado={claveUnidad}
+            valorMostrado={etiqueta(claveUnidad)}
             buscar={buscarClaveUnidadProductoAction}
             onSeleccionar={(item) => {
               setValue("idUnidad", item.id, { shouldValidate: true });
-              setClaveUnidad(etiqueta(item.clave, item.descripcion));
+              setClaveUnidad({ clave: item.clave, descripcion: item.descripcion });
             }}
           />
         </Field>
@@ -204,16 +214,19 @@ export function ProductoForm({
   );
 }
 
-function etiqueta(clave: string, descripcion: string | null): string {
+function etiqueta({ clave, descripcion }: ClaveElegida): string {
   return descripcion ? `${clave} — ${descripcion}` : clave;
 }
 
 function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return (
     <div>
-      <span className={labelClass}>{label}</span>
+      {/* El error va junto a la etiqueta para que el formulario no crezca (y no salga scroll en el modal). */}
+      <div className="flex items-baseline justify-between gap-2">
+        <span className={labelClass}>{label}</span>
+        {error && <span className="text-right text-xs font-medium text-red-500">{error}</span>}
+      </div>
       {children}
-      {error && <p className="mt-1.5 text-sm text-red-500">{error}</p>}
     </div>
   );
 }

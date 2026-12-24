@@ -2,20 +2,23 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Banknote, Loader2, Save, User } from "lucide-react";
+import { AlertCircle, Banknote, Loader2, Save, User, Zap } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { DateField, FECHA_MINIMA_OPERACION, todayISO } from "@/components/ui/DateField";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { ROUTES } from "@/config/routes";
 import type { ContactoListItem } from "@/features/contactos-facturacion";
+import { notifyError, notifySuccess } from "@/lib/toast";
 import type { CatalogoItem } from "@/lib/cfdi/catalogos";
 import {
   crearBorradorPagoAction,
   listCatalogosFacturaAction,
   listClientesFacturablesAction,
   listFacturasPorPagarAction,
+  timbrarPagoAction,
 } from "../actions";
+import { repartirPago } from "../reparto-pago";
 import type { FacturaPorPagar } from "../types";
 
 const inputClass =
@@ -24,6 +27,13 @@ const labelClass = "mb-1.5 block text-sm font-semibold text-ink-soft";
 const sectionHeader = "flex items-center gap-2";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
+
+const suma = (importes: Record<number, string>) =>
+  Math.round(Object.values(importes).reduce((t, v) => t + (Number(v) || 0), 0) * 100) / 100;
+
+/** De la más antigua a la más reciente: el orden en que se liquidan. */
+const porAntiguedad = (a: FacturaPorPagar, b: FacturaPorPagar) =>
+  (a.fechaTimbrado ?? "").localeCompare(b.fechaTimbrado ?? "") || a.id - b.id;
 
 export function PagoForm() {
   const router = useRouter();
@@ -35,13 +45,17 @@ export function PagoForm() {
   const [clientes, setClientes] = useState<ContactoListItem[]>([]);
   const [formasPago, setFormasPago] = useState<CatalogoItem[]>([]);
   const [idContacto, setIdContacto] = useState(contactoInicial ?? "");
-  const [facturas, setFacturas] = useState<FacturaPorPagar[]>([]);
+  /** Todas las del cliente; un pago solo puede cubrir las de una misma empresa emisora. */
+  const [porPagar, setPorPagar] = useState<FacturaPorPagar[]>([]);
+  const [idEmisora, setIdEmisora] = useState<number | null>(null);
   const [cargandoFacturas, setCargandoFacturas] = useState(false);
 
   const [idFormaPago, setIdFormaPago] = useState("");
   const [fechaPago, setFechaPago] = useState(todayISO());
   const [numeroOperacion, setNumeroOperacion] = useState("");
   const [importes, setImportes] = useState<Record<number, string>>({});
+  /** Lo que entregó el cliente; `null` = no se capturó y el pago es la suma de los abonos. */
+  const [recibido, setRecibido] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -52,27 +66,57 @@ export function PagoForm() {
   }, []);
 
   useEffect(() => {
+    setRecibido(null);
+    setImportes({});
     if (!idContacto) {
-      setFacturas([]);
+      setPorPagar([]);
       return;
     }
+    // Si se cambia de cliente antes de que responda, su lista ya no aplica.
+    let vigente = true;
     setCargandoFacturas(true);
-    listFacturasPorPagarAction(Number(idContacto)).then((lista) => {
-      setFacturas(lista);
-      // Si esa factura ya no admite pagos no estará en la lista: se deja todo en
-      // blanco, nunca se prellenan las otras en su lugar.
-      const soloUna = facturaInicial !== null && idContacto === contactoInicial;
-      setImportes(
-        Object.fromEntries(lista.map((f) => [f.id, !soloUna || f.id === facturaInicial ? f.saldo.toFixed(2) : ""])),
-      );
+    listFacturasPorPagarAction(Number(idContacto)).then((respuesta) => {
+      if (!vigente) return;
+      const lista = [...respuesta].sort(porAntiguedad);
+      const inicial = lista.find((f) => f.id === facturaInicial);
+      setPorPagar(lista);
+      setIdEmisora((inicial ?? lista[0])?.idEmpresaEmisora ?? null);
+      if (inicial) setImportes({ [inicial.id]: inicial.saldo.toFixed(2) });
       setCargandoFacturas(false);
     });
+    return () => {
+      vigente = false;
+    };
   }, [idContacto, contactoInicial, facturaInicial]);
 
-  const total = useMemo(
-    () => Object.values(importes).reduce((t, v) => t + (Number(v) || 0), 0),
-    [importes],
+  const emisoras = useMemo(
+    () => [...new Map(porPagar.map((f) => [f.idEmpresaEmisora, f.emisorNombre ?? "—"])).entries()],
+    [porPagar],
   );
+  const facturas = useMemo(() => porPagar.filter((f) => f.idEmpresaEmisora === idEmisora), [porPagar, idEmisora]);
+  const adeudo = Math.round(facturas.reduce((t, f) => t + f.saldo, 0) * 100) / 100;
+  const total = suma(importes);
+  /** Lo recibido que aún no está en ninguna factura (negativo si se repartió de más). */
+  const porAplicar = recibido === null ? 0 : Math.round(((Number(recibido) || 0) - total) * 100) / 100;
+
+  /** Reparte lo recibido: primero la factura desde la que se llegó ("Abonar") y luego de la más antigua a la más reciente. */
+  function repartir(valor: string) {
+    if (valor === "") {
+      setRecibido(null);
+      setImportes({});
+      return;
+    }
+    setRecibido(valor);
+    const orden = [...facturas].sort((a, b) => Number(b.id === facturaInicial) - Number(a.id === facturaInicial));
+    const { abonos } = repartirPago(orden, Number(valor) || 0);
+    setImportes(Object.fromEntries([...abonos].map(([id, abono]) => [id, abono.toFixed(2)])));
+  }
+
+  function cambiarEmisora(id: number) {
+    setIdEmisora(id);
+    setRecibido(null);
+    setImportes({});
+  }
 
   function validar(): string | null {
     if (!idContacto) return "Selecciona el cliente.";
@@ -86,11 +130,17 @@ export function PagoForm() {
         return `El abono de la factura ${f.serie ?? ""}${f.folio ?? ""} excede su saldo (${formatoMoneda.format(f.saldo)}).`;
       }
     }
-    if (total <= 0) return "Captura el abono de al menos una factura.";
+    if (total <= 0) return "Captura el monto recibido o el abono de al menos una factura.";
+    if (porAplicar > 0 && total >= adeudo) {
+      return `El monto recibido supera lo que debe el cliente por ${formatoMoneda.format(porAplicar)}.`;
+    }
+    if (porAplicar !== 0) {
+      return `Los abonos suman ${formatoMoneda.format(total)} y recibiste ${formatoMoneda.format(Number(recibido) || 0)}: ajústalos para que coincidan.`;
+    }
     return null;
   }
 
-  const registrar = () => {
+  const registrar = (irATimbrar: boolean) => {
     const mensaje = validar();
     if (mensaje) {
       setError(mensaje);
@@ -111,6 +161,12 @@ export function PagoForm() {
       if (!result.ok) {
         setError(result.error);
         return;
+      }
+      if (irATimbrar) {
+        // Si falla queda como borrador: su detalle permite reintentar o eliminarlo.
+        const timbrado = await timbrarPagoAction(result.id);
+        if (timbrado?.error) notifyError(timbrado.error);
+        else notifySuccess("Pago registrado y timbrado.");
       }
       router.push(`${ROUTES.facturacion}/pagos/${result.id}`);
       router.refresh();
@@ -156,7 +212,41 @@ export function PagoForm() {
             />
           ) : (
             <>
-              <div className="grid gap-4 sm:grid-cols-3">
+              {emisoras.length > 1 && (
+                <div className="mb-4">
+                  <label htmlFor="pago-emisora" className={labelClass}>
+                    Empresa que recibió el pago
+                  </label>
+                  <select
+                    id="pago-emisora"
+                    className={inputClass}
+                    value={idEmisora ?? ""}
+                    onChange={(e) => cambiarEmisora(Number(e.target.value))}
+                  >
+                    {emisoras.map(([id, nombre]) => (
+                      <option key={id} value={id}>
+                        {nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label htmlFor="pago-recibido" className={labelClass}>
+                    Monto recibido
+                  </label>
+                  <input
+                    id="pago-recibido"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    className={`${inputClass} text-right font-semibold`}
+                    value={recibido ?? (total > 0 ? total.toFixed(2) : "")}
+                    onChange={(e) => repartir(e.target.value)}
+                    placeholder="0.00"
+                  />
+                </div>
                 <div>
                   <span className={labelClass}>Forma de pago</span>
                   <SearchableSelect
@@ -192,7 +282,16 @@ export function PagoForm() {
                 </div>
               </div>
 
-              <p className="mt-4 text-xs text-muted">Deja en blanco el abono de las facturas que este pago no cubre.</p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
+                <p>El monto se reparte solo, de la factura más antigua a la más reciente. Puedes ajustar cada abono.</p>
+                <button
+                  type="button"
+                  onClick={() => repartir(adeudo.toFixed(2))}
+                  className="font-semibold text-brand-700 hover:underline dark:text-brand-300"
+                >
+                  Liquidar todo: {formatoMoneda.format(adeudo)}
+                </button>
+              </div>
               <div className="mt-2 overflow-hidden rounded-2xl border border-line">
                 <table className="w-full text-sm">
                   <thead>
@@ -235,6 +334,20 @@ export function PagoForm() {
                       </td>
                       <td className="px-4 py-2.5 text-right">{formatoMoneda.format(total)}</td>
                     </tr>
+                    {porAplicar !== 0 && (
+                      <tr className="bg-sunrise-300/20 text-ink dark:bg-sunrise-400/10">
+                        <td className="px-4 py-2.5" colSpan={3}>
+                          {porAplicar > 0
+                            ? total >= adeudo
+                              ? "Recibido de más: el cliente no debe tanto"
+                              : "Recibido sin aplicar"
+                            : "Abonado de más respecto a lo recibido"}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold">
+                          {formatoMoneda.format(Math.abs(porAplicar))}
+                        </td>
+                      </tr>
+                    )}
                   </tfoot>
                 </table>
               </div>
@@ -251,15 +364,24 @@ export function PagoForm() {
       )}
 
       {idContacto && facturas.length > 0 && (
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             disabled={isPending}
-            onClick={registrar}
+            onClick={() => registrar(false)}
+            className="inline-flex items-center gap-2 rounded-full border border-line px-5 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 disabled:opacity-70 dark:hover:text-brand-300"
+          >
+            <Save className="h-4 w-4" />
+            Guardar borrador
+          </button>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={() => registrar(true)}
             className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 disabled:opacity-70 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
           >
-            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Registrar pago
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+            Registrar y timbrar
           </button>
         </div>
       )}

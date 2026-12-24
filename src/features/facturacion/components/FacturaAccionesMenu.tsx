@@ -3,15 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { Banknote, BellRing, FileCode2, FileDown, Mail, MoreVertical, RefreshCw } from "lucide-react";
+import { Banknote, BellRing, FileCode2, FileDown, Mail, MoreVertical, ReceiptText, RefreshCw } from "lucide-react";
 import { ROUTES } from "@/config/routes";
-import type { FacturaConsultaItem, FacturaListItem } from "../types";
+import { admiteCobro, type FacturaConsultaItem, type FacturaListItem } from "../types";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
 import { RecordatorioPagoModal } from "./RecordatorioPagoModal";
 import { RecurrirFacturaModal } from "./RecurrirFacturaModal";
 
 const MENU_WIDTH_PX = 208; // w-52
-const MENU_HEIGHT_ESTIMATE_PX = 280;
+const MENU_HEIGHT_ESTIMATE_PX = 320;
 
 /**
  * Descargar XML, enviar por correo y recurrir requieren la factura ya
@@ -30,6 +30,7 @@ export function FacturaAccionesMenu({
   puedeGestionar,
   conRecurrir = true,
   cobranza = null,
+  documento = "factura",
 }: {
   factura: FacturaListItem;
   puedeGestionar: boolean;
@@ -37,6 +38,7 @@ export function FacturaAccionesMenu({
   conRecurrir?: boolean;
   /** Con saldo pendiente agrega "Registrar pago" y "Enviar recordatorio". */
   cobranza?: FacturaConsultaItem["cobranza"];
+  documento?: "factura" | "nota de crédito";
 }) {
   const [open, setOpen] = useState(false);
   const [posicion, setPosicion] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
@@ -91,7 +93,12 @@ export function FacturaAccionesMenu({
   };
 
   const puedeXmlCorreo = factura.estado !== "borrador";
-  const puedeRecurrir = conRecurrir && puedeGestionar && factura.estado === "timbrada";
+  const puedeRecurrir = conRecurrir && puedeGestionar && factura.estado === "timbrada" && !factura.esGlobal;
+  const puedeAcreditar =
+    documento === "factura" &&
+    puedeGestionar &&
+    factura.estado === "timbrada" &&
+    admiteCobro(factura.estatusCancelacion);
   const puedeCorreo = puedeGestionar && puedeXmlCorreo;
   const porCobrar = puedeGestionar && cobranza !== null && cobranza.saldo > 0 ? cobranza : null;
 
@@ -182,6 +189,17 @@ export function FacturaAccionesMenu({
                 </a>
               )}
             </div>
+            {puedeAcreditar && (
+              <Link
+                href={`${ROUTES.nuevaNotaCredito}?factura=${factura.id}`}
+                role="menuitem"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
+              >
+                <ReceiptText className="h-4 w-4 text-muted" />
+                Nota de crédito
+              </Link>
+            )}
             {puedeRecurrir && (
               <div className="border-t border-line">
                 <button
@@ -203,7 +221,12 @@ export function FacturaAccionesMenu({
           document.body,
         )}
 
-      <EnviarCorreoModal open={correoAbierto} idFactura={factura.id} onClose={() => setCorreoAbierto(false)} />
+      <EnviarCorreoModal
+        open={correoAbierto}
+        idFactura={factura.id}
+        documento={documento}
+        onClose={() => setCorreoAbierto(false)}
+      />
       {porCobrar && (
         <RecordatorioPagoModal
           open={recordatorioAbierto}

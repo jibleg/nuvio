@@ -8,6 +8,7 @@ import {
   LayoutGrid,
   Package,
   PlusCircle,
+  ReceiptText,
   Search,
   Shield,
   ShoppingCart,
@@ -35,6 +36,7 @@ const ICONS: Record<string, LucideIcon> = {
   search: Search,
   "plus-circle": PlusCircle,
   "credit-card": CreditCard,
+  "receipt": ReceiptText,
 };
 
 /** Resuelve una clave de icono a su icono de lucide (módulo plano, server/client). */

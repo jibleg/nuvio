@@ -325,8 +325,15 @@ export function construirXml(c: ComprobanteCfdi, noCertificado: string, certific
 
   const conceptos = `<cfdi:Conceptos>${c.conceptos.map((concepto) => xmlConcepto(concepto, c.decimales)).join("")}</cfdi:Conceptos>`;
 
-  // `CfdiRelacionados` va como PRIMER hijo de `Comprobante` (antes de `Emisor`)
-  // cuando existe — es como la refacturación liga el sustituto al original.
+  // El esquema fija el orden: `InformacionGlobal`, `CfdiRelacionados`, `Emisor`.
+  const informacionGlobal = c.informacionGlobal
+    ? `<cfdi:InformacionGlobal ${attrs([
+        ["Periodicidad", c.informacionGlobal.periodicidad],
+        ["Meses", c.informacionGlobal.meses],
+        ["Año", String(c.informacionGlobal.anio)],
+      ])}/>`
+    : "";
+
   const cfdiRelacionados =
     c.cfdiRelacionados && c.cfdiRelacionados.uuids.length > 0
       ? `<cfdi:CfdiRelacionados ${attrs([["TipoRelacion", c.cfdiRelacionados.tipoRelacion]])}>` +
@@ -337,6 +344,7 @@ export function construirXml(c: ComprobanteCfdi, noCertificado: string, certific
   return (
     `<?xml version="1.0" encoding="UTF-8"?>` +
     `<cfdi:Comprobante xmlns:cfdi="${XMLNS_CFDI}" xmlns:xsi="${XMLNS_XSI}" xsi:schemaLocation="${SCHEMA_LOCATION}" ${comprobante}${SELLO_VACIO}>` +
+    informacionGlobal +
     cfdiRelacionados +
     emisor +
     receptor +

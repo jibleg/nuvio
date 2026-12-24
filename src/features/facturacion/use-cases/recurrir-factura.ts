@@ -18,6 +18,9 @@ export async function recurrirFacturaUseCase(
 ): Promise<FacturaMutationResult> {
   const original = await getFacturaDetalle(idFacturaOriginal, idCliente);
   if (!original) return { ok: false, error: "Factura original no encontrada." };
+  if (original.tipo !== "ingreso" || original.esGlobal) {
+    return { ok: false, error: "Solo se pueden recurrir facturas a un cliente." };
+  }
   if (original.estado !== "timbrada") {
     return { ok: false, error: "Solo se puede recurrir una factura timbrada y vigente." };
   }

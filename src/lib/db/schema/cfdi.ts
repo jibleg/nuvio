@@ -71,6 +71,10 @@ export const factura = cfdi.table("factura", {
   estatusCancelacion: varchar("estatus_cancelacion", { length: 20 }),
   fechaCancelacion: varchar("fecha_cancelacion", { length: 40 }),
   folioSustitucion: varchar("folio_sustitucion", { length: 40 }),
+  /** Periodo que ampara una factura global (`InformacionGlobal`); NULL en cualquier otro comprobante. */
+  globalPeriodicidad: varchar("global_periodicidad", { length: 2 }),
+  globalMeses: varchar("global_meses", { length: 2 }),
+  globalAnio: smallint("global_anio"),
   version: integer("version").default(1),
 });
 

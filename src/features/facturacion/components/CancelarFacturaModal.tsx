@@ -18,6 +18,7 @@ export function CancelarFacturaModal({
   onClose,
   motivoInicial = "02",
   folioSustitucionInicial = "",
+  documento = "factura",
 }: {
   open: boolean;
   idFactura: number;
@@ -25,6 +26,7 @@ export function CancelarFacturaModal({
   /** Prellenado cuando se abre desde el CTA "Cancelar la original ahora" — ya se resolvió el folio del sustituto timbrado. */
   motivoInicial?: CodigoMotivo;
   folioSustitucionInicial?: string;
+  documento?: "factura" | "nota de crédito";
 }) {
   const router = useRouter();
   const [motivos, setMotivos] = useState<CatalogoItem[]>([]);
@@ -46,7 +48,7 @@ export function CancelarFacturaModal({
   }, [open]);
 
   return (
-    <Modal open={open} onClose={onClose} title="Cancelar factura" description="Solicitud de cancelación ante el SAT" size="md">
+    <Modal open={open} onClose={onClose} title={`Cancelar ${documento}`} description="Solicitud de cancelación ante el SAT" size="md">
       <div className="space-y-4">
         <div className="flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />

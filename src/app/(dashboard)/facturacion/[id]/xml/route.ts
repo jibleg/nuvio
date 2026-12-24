@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requirePermission } from "@/features/auth";
 import { getFacturaById } from "@/features/facturacion";
+import { nombreArchivoCfdi } from "@/features/facturacion/nombre-archivo";
 import { getXmlTimbrado } from "@/features/facturacion/repositories/facturas-repository";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -20,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   return new NextResponse(xml, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Content-Disposition": `attachment; filename="factura-${factura.folioFiscal ?? factura.id}.xml"`,
+      "Content-Disposition": `attachment; filename="${nombreArchivoCfdi(factura)}.xml"`,
     },
   });
 }

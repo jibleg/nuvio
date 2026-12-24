@@ -1,6 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
+import { NOMBRE_PUBLICO_GENERAL, RFC_PUBLICO_GENERAL } from "@/lib/cfdi/global";
 import { db } from "@/lib/db";
-import { contactosFacturacion } from "@/lib/db/schema";
+import { clientes, contactosFacturacion } from "@/lib/db/schema";
 import type {
   ContactoDetalle,
   ContactoFormData,
@@ -112,6 +113,43 @@ export async function createContacto(idCliente: number, form: ContactoFormData):
     .values(toValoresNuevo(idCliente, form))
     .returning({ id: contactosFacturacion.id });
   return id;
+}
+
+/**
+ * El receptor de las facturas globales del tenant; se da de alta la primera vez.
+ * Su domicilio fiscal no se guarda: al timbrar es el lugar de expedición.
+ */
+export async function getOrCreatePublicoGeneral(idCliente: number, idRegimen: number): Promise<number> {
+  return db.transaction(async (tx) => {
+    // Candado sobre el tenant para que dos facturas simultáneas no lo den de alta dos veces.
+    await tx.select({ id: clientes.id }).from(clientes).where(eq(clientes.id, idCliente)).for("update");
+    const [existente] = await tx
+      .select({ id: contactosFacturacion.id })
+      .from(contactosFacturacion)
+      .where(
+        and(
+          eq(contactosFacturacion.idCliente, idCliente),
+          eq(contactosFacturacion.tipo, toTipoValor("cliente")),
+          eq(contactosFacturacion.rfc, RFC_PUBLICO_GENERAL),
+          eq(contactosFacturacion.razonSocial, NOMBRE_PUBLICO_GENERAL),
+        ),
+      )
+      .orderBy(asc(contactosFacturacion.id))
+      .limit(1);
+    if (existente) return existente.id;
+    const [{ id }] = await tx
+      .insert(contactosFacturacion)
+      .values({
+        idCliente,
+        tipo: toTipoValor("cliente"),
+        razonSocial: NOMBRE_PUBLICO_GENERAL,
+        rfc: RFC_PUBLICO_GENERAL,
+        idRegimen,
+        activo: 1,
+      })
+      .returning({ id: contactosFacturacion.id });
+    return id;
+  });
 }
 
 /** Alta masiva: todo o nada. Devuelve cuántos se crearon. */

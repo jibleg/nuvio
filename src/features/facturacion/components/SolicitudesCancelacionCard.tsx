@@ -25,6 +25,12 @@ const ESTATUS: Record<string, { tono: StatusTone; texto: string }> = {
   rechazada: { tono: "danger", texto: "Rechazada" },
 };
 
+const NOMBRE_TIPO: Record<SolicitudCancelacion["tipo"], string> = {
+  factura: "Factura",
+  nota: "Nota de crédito",
+  pago: "Complemento de pago",
+};
+
 const NOMBRE_DIA = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 /** El acuse trae hora local del centro sin zona: solo importa el día, y al mediodía UTC no se recorre. */
@@ -55,11 +61,11 @@ const COLUMNAS: DataTableColumn<SolicitudCancelacion>[] = [
     header: "Documento",
     render: (s) => (
       <Link
-        href={s.esPago ? `${ROUTES.facturacion}/pagos/${s.id}` : `${ROUTES.facturacion}/${s.id}`}
+        href={s.tipo === "pago" ? `${ROUTES.facturacion}/pagos/${s.id}` : `${ROUTES.facturacion}/${s.id}`}
         className="font-semibold text-brand-700 hover:underline dark:text-brand-300"
       >
         {[s.serie, s.folio].filter((v) => v !== null && v !== "").join("-") || "Sin folio"}
-        <span className="block text-xs font-normal text-muted">{s.esPago ? "Complemento de pago" : "Factura"}</span>
+        <span className="block text-xs font-normal text-muted">{NOMBRE_TIPO[s.tipo]}</span>
       </Link>
     ),
   },

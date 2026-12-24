@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, FilePen, Plus, Search, Stamp, Wallet, X } from "lucide-react";
+import { CheckCircle2, FilePen, Plus, Search, Stamp, Store, Wallet, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatTile } from "@/components/ui/StatTile";
 import { ROUTES } from "@/config/routes";
@@ -79,13 +79,22 @@ export function FacturarPanel({
             className="w-full rounded-full border border-line bg-surface py-2.5 pl-10 pr-4 text-sm text-ink outline-none transition-colors placeholder:text-muted focus:border-brand-400"
           />
         </div>
-        <Link
-          href={ROUTES.nuevaFactura}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
-        >
-          <Plus className="h-4 w-4" />
-          Nueva factura
-        </Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href={ROUTES.facturaGlobal}
+            className="inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+          >
+            <Store className="h-4 w-4" />
+            Factura global
+          </Link>
+          <Link
+            href={ROUTES.nuevaFactura}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
+          >
+            <Plus className="h-4 w-4" />
+            Nueva factura
+          </Link>
+        </div>
       </div>
 
       {seleccionadas.length > 0 && (

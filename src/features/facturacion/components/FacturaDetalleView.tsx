@@ -17,6 +17,7 @@ import {
   FileText,
   Loader2,
   Mail,
+  ReceiptText,
   RefreshCw,
   Repeat,
   SearchCheck,
@@ -25,14 +26,19 @@ import {
 import { Card } from "@/components/ui/Card";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ROUTES } from "@/config/routes";
-import { describirRetenciones, ETIQUETA_IVA, totalesFactura } from "@/lib/cfdi/impuestos";
+import { describirPeriodoGlobal } from "@/lib/cfdi/global";
+import { totalesFactura } from "@/lib/cfdi/impuestos";
 import { TotalesDesglose } from "./TotalesDesglose";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { verificarEstatusCancelacionAction } from "../actions";
-import { admiteCobro, cancelacionPorConfirmar, type FacturaDetalle, type FacturaResumenRelacion, type PagoAplicado } from "../types";
+import { admiteCobro, cancelacionPorConfirmar, type FacturaDetalle, type FacturaResumenRelacion, type NotaAplicada, type PagoAplicado } from "../types";
 import { CancelarFacturaModal } from "./CancelarFacturaModal";
+import { ConceptosTabla } from "./ConceptosTabla";
 import { EliminarBorradorModal } from "./EliminarBorradorModal";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
+import { FacturaGlobalForm } from "./FacturaGlobalForm";
+import { NotaCreditoBorrador } from "./NotaCreditoBorrador";
+import { NotasAplicadasCard } from "./NotasAplicadasCard";
 import { FacturaForm } from "./FacturaForm";
 import { PdfPreviewPanel, PdfToggleButton } from "./PdfViewer";
 import { RecordatorioPagoModal } from "./RecordatorioPagoModal";
@@ -41,18 +47,19 @@ import { RefacturarModal } from "./RefacturarModal";
 
 const AVISO_CANCELACION: Record<string, string> = {
   solicitada: "Cancelación en proceso: pendiente de que el receptor la acepte o rechace (o venzan 72 h).",
-  rechazada: "El receptor rechazó una solicitud de cancelación previa. La factura sigue vigente.",
-  plazo_vencido: "Venció el plazo sin respuesta del receptor. El SAT la reportaba vigente en la última consulta; verifica su estatus.",
+  rechazada: "El receptor rechazó una solicitud de cancelación previa. El comprobante sigue vigente.",
+  plazo_vencido: "Venció el plazo sin respuesta del receptor. El SAT lo reportaba vigente en la última consulta; verifica su estatus.",
 };
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
-function BannerSustituye({ facturaOriginal }: { facturaOriginal: FacturaResumenRelacion }) {
+function BannerRelacion({ facturaOriginal, esNota }: { facturaOriginal: FacturaResumenRelacion; esNota: boolean }) {
+  const Icono = esNota ? ReceiptText : Repeat;
   return (
     <div className="flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3.5 py-3 dark:border-brand-800 dark:bg-brand-900/20">
-      <Repeat className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
+      <Icono className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
       <p className="text-sm text-ink">
-        Sustituye al folio fiscal{" "}
+        {esNota ? "Acredita la factura" : "Sustituye al folio fiscal"}{" "}
         <Link href={`${ROUTES.facturacion}/${facturaOriginal.id}`} className="font-mono font-medium text-brand-700 hover:underline dark:text-brand-300">
           {facturaOriginal.folioFiscal}
         </Link>
@@ -69,16 +76,19 @@ export function FacturaDetalleView({
   pagosAplicados = [],
   facturaOriginal = null,
   sustitutoTimbrado = null,
+  notasAplicadas = [],
 }: {
   factura: FacturaDetalle;
   puedeGestionar: boolean;
   /** `null` si la factura no es PPD o no está timbrada; un número (0 incluido) si aplica. */
   saldoPendiente?: number | null;
   pagosAplicados?: PagoAplicado[];
-  /** La factura a la que esta sustituye, si `factura.cfdiRelacionado` está resuelto. */
+  /** La factura a la que esta sustituye (o acredita, si es una nota de crédito), si `factura.cfdiRelacionado` está resuelto. */
   facturaOriginal?: FacturaResumenRelacion | null;
   /** El sustituto YA TIMBRADO de esta factura, si ya se refacturó y timbró (habilita cancelar con motivo 01). */
   sustitutoTimbrado?: FacturaResumenRelacion | null;
+  /** Notas de crédito vivas de esta factura. */
+  notasAplicadas?: NotaAplicada[];
 }) {
   const router = useRouter();
   const [eliminando, setEliminando] = useState(false);
@@ -106,11 +116,20 @@ export function FacturaDetalleView({
     });
   };
 
+  const esNota = factura.tipo === "egreso";
+  const documento = esNota ? "nota de crédito" : "factura";
+
   if (factura.estado === "borrador") {
     return (
       <div className="space-y-5">
-        {facturaOriginal && <BannerSustituye facturaOriginal={facturaOriginal} />}
-        <FacturaForm mode="edit" initial={factura} />
+        {facturaOriginal && <BannerRelacion facturaOriginal={facturaOriginal} esNota={esNota} />}
+        {esNota ? (
+          <NotaCreditoBorrador nota={factura} puedeGestionar={puedeGestionar} />
+        ) : factura.esGlobal ? (
+          <FacturaGlobalForm initial={factura} />
+        ) : (
+          <FacturaForm mode="edit" initial={factura} />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PdfToggleButton abierto={verPdf} onToggle={() => setVerPdf((v) => !v)} label="Vista previa PDF" />
           {puedeGestionar && (
@@ -125,7 +144,7 @@ export function FacturaDetalleView({
           )}
         </div>
         {verPdf && <PdfPreviewPanel src={pdfSrc} />}
-        <EliminarBorradorModal open={eliminando} idFactura={factura.id} onClose={() => setEliminando(false)} />
+        <EliminarBorradorModal open={eliminando} idFactura={factura.id} onClose={() => setEliminando(false)} destino={esNota ? ROUTES.notasCredito : undefined} />
       </div>
     );
   }
@@ -178,6 +197,12 @@ export function FacturaDetalleView({
               {factura.serie ?? "—"} / {factura.folio ?? "—"}
             </p>
           </div>
+          {factura.global && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Periodo que ampara</p>
+              <p className="mt-0.5 text-ink">{describirPeriodoGlobal(factura.global)}</p>
+            </div>
+          )}
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Fecha de timbrado</p>
             <p className="mt-0.5 text-ink">{factura.fechaTimbrado ?? "—"}</p>
@@ -225,7 +250,7 @@ export function FacturaDetalleView({
           </div>
         )}
 
-        {facturaOriginal && <div className="mt-4"><BannerSustituye facturaOriginal={facturaOriginal} /></div>}
+        {facturaOriginal && <div className="mt-4"><BannerRelacion facturaOriginal={facturaOriginal} esNota={esNota} /></div>}
 
         {sustitutoTimbrado && factura.estado === "timbrada" && (
           <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-sunrise-400/30 bg-sunrise-300/20 px-3.5 py-3 dark:bg-sunrise-400/10">
@@ -318,34 +343,10 @@ export function FacturaDetalleView({
         </Card>
       )}
 
+      {notasAplicadas.length > 0 && <NotasAplicadasCard notas={notasAplicadas} />}
+
       <Card title="Conceptos" bodyClassName="p-5">
-        <div className="overflow-hidden rounded-2xl border border-line">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-line bg-cloud/40 text-left text-xs font-semibold uppercase tracking-wide text-muted">
-                <th className="px-4 py-2.5">Concepto</th>
-                <th className="px-4 py-2.5 text-right">Cantidad</th>
-                <th className="px-4 py-2.5 text-center">IVA</th>
-                <th className="px-4 py-2.5 text-right">Importe</th>
-              </tr>
-            </thead>
-            <tbody>
-              {factura.conceptos.map((c, i) => (
-                <tr key={i} className="border-b border-line/60 last:border-0 hover:bg-cloud/30">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-ink">{c.descripcion}</p>
-                    <p className="text-xs text-muted">
-                      {[c.claveProdServ, c.claveUnidad, describirRetenciones(c)].filter(Boolean).join(" · ")}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-right text-ink-soft">{c.cantidad}</td>
-                  <td className="px-4 py-3 text-center text-ink-soft">{ETIQUETA_IVA[c.iva]}</td>
-                  <td className="px-4 py-3 text-right font-medium text-ink">{formatoMoneda.format(c.importe)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ConceptosTabla conceptos={factura.conceptos} />
         <TotalesDesglose conceptos={factura.conceptos} />
       </Card>
 
@@ -360,8 +361,14 @@ export function FacturaDetalleView({
         onClose={() => setCancelando(false)}
         motivoInicial={sustitutoTimbrado ? "01" : "02"}
         folioSustitucionInicial={sustitutoTimbrado?.folioFiscal ?? ""}
+        documento={documento}
       />
-      <EnviarCorreoModal open={enviandoCorreo} idFactura={factura.id} onClose={() => setEnviandoCorreo(false)} />
+      <EnviarCorreoModal
+        open={enviandoCorreo}
+        idFactura={factura.id}
+        documento={documento}
+        onClose={() => setEnviandoCorreo(false)}
+      />
       <RefacturarModal open={refacturarAbierto} idFactura={factura.id} onClose={() => setRefacturarAbierto(false)} />
       <RecurrirFacturaModal open={recurrirAbierto} idFactura={factura.id} onClose={() => setRecurrirAbierto(false)} />
     </div>
@@ -411,8 +418,11 @@ function FacturaAccionesMenu({
     };
   }, [open]);
 
-  const puedeRefacturar = puedeGestionar && factura.estado === "timbrada" && !sustitutoTimbrado;
-  const puedeRecurrir = puedeGestionar && factura.estado === "timbrada";
+  const esNota = factura.tipo === "egreso";
+  const puedeRefacturar = !esNota && puedeGestionar && factura.estado === "timbrada" && !sustitutoTimbrado;
+  const puedeRecurrir = !esNota && !factura.esGlobal && puedeGestionar && factura.estado === "timbrada";
+  const puedeAcreditar =
+    !esNota && puedeGestionar && factura.estado === "timbrada" && admiteCobro(factura.estatusCancelacion);
 
   return (
     <div ref={ref} className="relative inline-block text-left">
@@ -463,8 +473,20 @@ function FacturaAccionesMenu({
             <FileCode2 className="h-4 w-4 text-muted" />
             Descargar XML
           </a>
-          {(puedeRefacturar || puedeRecurrir) && (
+          {(puedeRefacturar || puedeRecurrir || puedeAcreditar) && (
             <div className="border-t border-line">
+              {puedeAcreditar && (
+                <Link
+                  href={`${ROUTES.nuevaNotaCredito}?factura=${factura.id}`}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  title="Devuelve o descuenta parte de esta factura sin cancelarla"
+                  className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-brand-700 transition-colors hover:bg-brand-500/10 dark:text-brand-300"
+                >
+                  <ReceiptText className="h-4 w-4" />
+                  Nota de crédito
+                </Link>
+              )}
               {puedeRecurrir && (
                 <button
                   type="button"
@@ -508,7 +530,7 @@ function FacturaAccionesMenu({
               className="flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2.5 text-left text-sm font-medium text-red-500 transition-colors hover:bg-red-500/10"
             >
               <Ban className="h-4 w-4" />
-              Cancelar factura
+              Cancelar {esNota ? "nota de crédito" : "factura"}
             </button>
           )}
         </div>

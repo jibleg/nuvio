@@ -110,6 +110,9 @@ export function Dashboard({
           label="Facturado este mes"
           value={formatoMoneda.format(resumen.facturadoMes)}
           accent="from-brand-400 to-aurora-500"
+          hint={
+            resumen.acreditadoMes > 0 ? `Notas de crédito: −${formatoMoneda.format(resumen.acreditadoMes)}` : undefined
+          }
         />
         <StatTile
           icon={CheckCircle2}
@@ -273,7 +276,7 @@ export function Dashboard({
 
       <Card
         title="Paquete contable"
-        description="XML y PDF de todas las facturas y pagos timbrados del periodo, en un ZIP — listo para tu contador"
+        description="XML y PDF de todas las facturas, notas de crédito y pagos timbrados del periodo, en un ZIP — listo para tu contador"
         bodyClassName="p-5 pt-3"
       >
         <form

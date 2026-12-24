@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { empresas, factura } from "@/lib/db/schema";
+import { TIPO_COMPROBANTE_EGRESO } from "../types";
 import { TIPO_COMPROBANTE_INGRESO } from "./facturas-repository";
 import { listFacturasPorPagar } from "./pagos-repository";
 
@@ -21,6 +22,8 @@ function fechaISO(offsetDias: number): string {
 
 export type ResumenFacturacion = {
   facturadoMes: number;
+  /** Notas de crédito timbradas en el mes; `facturadoMes` no las descuenta. */
+  acreditadoMes: number;
   timbradasMes: number;
   timbradasTotal: number;
   borradores: number;
@@ -31,7 +34,20 @@ export type ResumenFacturacion = {
 /** Conteos y facturado del mes en curso — para los stat tiles del dashboard. */
 export async function getResumenFacturacion(idCliente: number): Promise<ResumenFacturacion> {
   const desdeMes = fechaISO(new Date().getDate() - 1);
-  const [row] = await db
+  const notas = db
+    .select({ total: sql<string>`coalesce(sum(${factura.importe}), 0)` })
+    .from(factura)
+    .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
+    .where(
+      and(
+        eq(empresas.idCliente, idCliente),
+        eq(factura.idTipoComprobante, TIPO_COMPROBANTE_EGRESO),
+        eq(factura.tipoFactura, 1),
+        noCancelada,
+        gte(factura.fechaTimbrado, desdeMes),
+      ),
+    );
+  const facturas = db
     .select({
       facturadoMes: sql<string>`coalesce(sum(${factura.importe}) filter (where ${factura.tipoFactura} = 1 and ${factura.fechaTimbrado} >= ${desdeMes} and ${factura.estatusCancelacion} is distinct from 'cancelada'), 0)`,
       timbradasMes: sql<number>`count(*) filter (where ${factura.tipoFactura} = 1 and ${factura.fechaTimbrado} >= ${desdeMes} and ${factura.estatusCancelacion} is distinct from 'cancelada')::int`,
@@ -43,9 +59,11 @@ export async function getResumenFacturacion(idCliente: number): Promise<ResumenF
     .from(factura)
     .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
     .where(and(eq(empresas.idCliente, idCliente), eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO)));
+  const [[row], [nota]] = await Promise.all([facturas, notas]);
 
   return {
     facturadoMes: Number(row?.facturadoMes ?? 0),
+    acreditadoMes: Number(nota?.total ?? 0),
     timbradasMes: row?.timbradasMes ?? 0,
     timbradasTotal: row?.timbradasTotal ?? 0,
     borradores: row?.borradores ?? 0,

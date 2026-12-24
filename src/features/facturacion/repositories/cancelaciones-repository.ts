@@ -4,6 +4,7 @@ import { cancelacionNotificacion, cancelacionProgramacion, clientes, empresas, f
 import type { MomentoMexico } from "@/lib/cfdi/fecha";
 import {
   ESTATUS_POR_CONFIRMAR,
+  TIPO_COMPROBANTE_EGRESO,
   TIPO_COMPROBANTE_PAGO,
   type ProgramacionCancelaciones,
   type SolicitudCancelacion,
@@ -196,7 +197,7 @@ export async function listSolicitudesCancelacion(idCliente: number): Promise<Sol
     const esPago = r.idTipoComprobante === TIPO_COMPROBANTE_PAGO;
     return {
       id: r.id,
-      esPago,
+      tipo: esPago ? "pago" : r.idTipoComprobante === TIPO_COMPROBANTE_EGRESO ? "nota" : "factura",
       serie: r.serie,
       folio: r.folio,
       folioFiscal: r.folioFiscal,

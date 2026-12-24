@@ -7,15 +7,18 @@ import { Modal } from "@/components/ui/Modal";
 import { ROUTES } from "@/config/routes";
 import { eliminarBorradorAction } from "../actions";
 
-/** Confirmación para eliminar un borrador (prefactura); al terminar lleva a "Facturar". */
+/** Confirmación para eliminar un borrador (prefactura). */
 export function EliminarBorradorModal({
   open,
   idFactura,
   onClose,
+  destino = ROUTES.facturar,
 }: {
   open: boolean;
   idFactura: number;
   onClose: () => void;
+  /** A dónde ir después; por defecto, la bandeja de prefacturas. */
+  destino?: string;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -48,7 +51,7 @@ export function EliminarBorradorModal({
                   return;
                 }
                 onClose();
-                router.push(ROUTES.facturar);
+                router.push(destino);
                 router.refresh();
               })
             }

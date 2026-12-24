@@ -25,8 +25,10 @@ export function EnviarCorreoModal({
   open,
   idFactura,
   onClose,
+  documento = "factura",
 }: {
   open: boolean;
+  documento?: "factura" | "nota de crédito";
   idFactura: number;
   onClose: () => void;
 }) {
@@ -58,7 +60,7 @@ export function EnviarCorreoModal({
         return;
       }
       onClose();
-      notifySuccess("Factura enviada correctamente.");
+      notifySuccess(`${documento === "factura" ? "Factura" : "Nota de crédito"} enviada correctamente.`);
     });
   }
 
@@ -66,7 +68,7 @@ export function EnviarCorreoModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Enviar factura por correo"
+      title={`Enviar ${documento} por correo`}
       size="sm"
       hero={
         <div className="bg-linear-to-br from-brand-600 to-brand-800 px-6 py-7">
@@ -75,7 +77,7 @@ export function EnviarCorreoModal({
               <Mail className="h-5 w-5 text-white" />
             </span>
             <div className="min-w-0 pr-10">
-              <p className="font-display text-lg font-bold text-white">Enviar factura por correo</p>
+              <p className="font-display text-lg font-bold text-white">Enviar {documento} por correo</p>
               <p className="mt-0.5 text-sm text-white/75">Se adjunta el PDF y el XML timbrados</p>
             </div>
           </div>

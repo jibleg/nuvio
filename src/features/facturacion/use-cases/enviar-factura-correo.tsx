@@ -2,6 +2,7 @@ import { enviarCorreo, remitenteTenant, type EnviarCorreoResult } from "@/lib/em
 import { datosTimbre, urlQrSat } from "@/lib/cfdi/tfd";
 import { armarPdfFactura } from "../pdf/armar-pdf-factura";
 import { getFacturaDetalle, getXmlTimbrado } from "../repositories/facturas-repository";
+import { nombreArchivoCfdi } from "../nombre-archivo";
 import { plantillaCorreoFactura } from "./plantilla-correo-factura";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,7 +32,8 @@ export async function enviarFacturaCorreoUseCase(
 
   const xml = await getXmlTimbrado(idFactura, idCliente);
   const pdfBuffer = await armarPdfFactura(factura, idCliente);
-  const nombreArchivo = `factura-${factura.folioFiscal ?? factura.id}`;
+  const nombreArchivo = nombreArchivoCfdi(factura);
+  const documento = factura.tipo === "egreso" ? "nota de crédito" : "factura";
 
   // Mismo link que codifica el QR del PDF (`armar-pdf-factura.tsx`) — se
   // arma aquí también en vez de devolverlo desde `armarPdfFactura` para no
@@ -50,14 +52,15 @@ export async function enviarFacturaCorreoUseCase(
     emisorNombre: factura.emisorNombre,
     folioFiscal: factura.folioFiscal,
     urlValidacion,
+    documento,
   });
 
   const nombreEmisor = factura.emisorNombre ?? "Tu proveedor";
 
   return enviarCorreo({
-    remitente: remitenteTenant(slugCliente, `${nombreEmisor} · Envío de factura`) ?? undefined,
+    remitente: remitenteTenant(slugCliente, `${nombreEmisor} · Envío de ${documento}`) ?? undefined,
     para: correosDestino.map((email) => ({ email, nombre: factura.receptorNombre ?? undefined })),
-    asunto: `${nombreEmisor} te envía una factura`,
+    asunto: `${nombreEmisor} te envía una ${documento}`,
     html,
     adjuntos: [
       { nombre: `${nombreArchivo}.pdf`, tipoMime: "application/pdf", contenidoBase64: pdfBuffer.toString("base64") },

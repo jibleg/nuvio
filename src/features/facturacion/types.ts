@@ -5,13 +5,16 @@
  * el receptor siempre es un `contactos_facturacion` (nunca `empresas`, ver
  * el comentario en `src/lib/db/schema/cfdi.ts` sobre `cveEmpresa`).
  *
- * Solo comprobantes de Ingreso. Impuestos por concepto: IVA 16/8/0%, exento o
+ * Comprobantes de Ingreso (incluida la factura global) y de Egreso (notas de
+ * crédito). Impuestos por concepto: IVA 16/8/0%, exento o
  * no objeto, y retenciones de IVA e ISR (ver `@/lib/cfdi/impuestos`); sin IEPS
  * ni impuestos locales. Cancelación vive en
  * `use-cases/cancelar-factura.ts` (Fase 2).
  */
 
 import type { ImpuestosConcepto } from "@/lib/cfdi/impuestos";
+import type { VentaGlobal } from "@/lib/cfdi/global";
+import type { InformacionGlobalCfdi } from "@/lib/cfdi/types";
 
 export type EstadoFactura = "borrador" | "timbrada" | "cancelada";
 
@@ -23,6 +26,8 @@ export type ConceptoInput = ImpuestosConcepto & {
   descripcion: string;
   cantidad: number;
   valorUnitario: number;
+  /** `NoIdentificacion`: el folio del ticket en una factura global. */
+  identificacion?: string | null;
 };
 
 export type FacturaListItem = {
@@ -44,6 +49,8 @@ export type FacturaListItem = {
   receptorRfc: string | null;
   total: string | null;
   fechaTimbrado: string | null;
+  /** Factura global al público en general. */
+  esGlobal: boolean;
 };
 
 /** Fila de Consultas: además del comprobante, lo que falta por cobrar de él. */
@@ -64,6 +71,9 @@ export type DatosRecordatorio = {
 };
 
 export type FacturaDetalle = FacturaListItem & {
+  /** `egreso` = nota de crédito. */
+  tipo: "ingreso" | "egreso";
+  global: InformacionGlobalCfdi | null;
   idEmpresaEmisora: number;
   idContactoFacturacion: number;
   idUso: number;
@@ -78,9 +88,9 @@ export type FacturaDetalle = FacturaListItem & {
   cpExpedicion: number | null;
   codigoPostalReceptor: number | null;
   conceptos: (ConceptoInput & { importe: number })[];
-  /** UUID del CFDI al que este comprobante sustituye (refacturación), si aplica. */
+  /** UUID del CFDI al que este comprobante sustituye (refacturación) o acredita (nota de crédito). */
   cfdiRelacionado: string | null;
-  /** `"04"` = sustitución de los CFDI previos — el único tipo de relación que emite Nuvio. */
+  /** `"04"` = sustitución; `"01"` y `"03"` = nota de crédito (ver `RELACIONES_NOTA`). */
   tipoRelacion: string | null;
   /** Ambiente de Finkok con el que se timbró (`null` = borrador aún sin timbrar, o fila histórica sin este dato). */
   ambienteTimbrado: "sandbox" | "produccion" | null;
@@ -98,9 +108,11 @@ export type CrearBorradorData = {
   idMoneda: number;
   observacion: string | null;
   conceptos: ConceptoInput[];
-  /** Presentes solo al refacturar (ver `use-cases/refacturar.ts`). */
+  /** Presentes al refacturar (ver `use-cases/refacturar.ts`) y en las notas de crédito. */
   cfdiRelacionado?: string | null;
   tipoRelacion?: string | null;
+  /** Presente solo en una factura global. */
+  global?: InformacionGlobalCfdi | null;
 };
 
 export type FacturaMutationResult = { ok: true; id: number } | { ok: false; error: string };
@@ -112,6 +124,56 @@ export type TimbrarResult =
 export type CancelarResult = { ok: true; mensaje: string } | { ok: false; error: string };
 
 /**
+ * Notas de crédito (CFDI 4.0 tipo "E"): devuelven o descuentan parte de una
+ * factura timbrada. Son otra fila de `cfdi.factura` (`idTipoComprobante = 2`)
+ * ligada a la original por su folio fiscal; mientras no se cancelen, reducen el
+ * saldo de una factura a crédito.
+ */
+export const RELACIONES_NOTA = [
+  { clave: "01", nombre: "Descuento, bonificación o ajuste" },
+  { clave: "03", nombre: "Devolución de mercancía" },
+] as const;
+export type RelacionNota = (typeof RELACIONES_NOTA)[number]["clave"];
+
+/** Lo que se acredita: un monto con impuestos incluidos, o piezas de los conceptos originales. */
+export type ContenidoNota =
+  | { modo: "monto"; monto: number; concepto: string }
+  /** `indice` = posición del concepto en la factura original. */
+  | { modo: "conceptos"; partidas: { indice: number; cantidad: number }[] };
+
+export type DatosNotaCredito = {
+  idFactura: number;
+  tipoRelacion: RelacionNota;
+  idFormaPago: number;
+  observacion: string | null;
+  contenido: ContenidoNota;
+};
+
+/** Una nota de crédito viva (borrador o timbrada) aplicada a una factura. */
+export type NotaAplicada = {
+  id: number;
+  estado: EstadoFactura;
+  serie: string | null;
+  folio: number | null;
+  fechaTimbrado: string | null;
+  total: number;
+};
+
+export type NotaCreditoListItem = FacturaListItem & {
+  facturaOriginal: { id: number; serie: string | null; folio: number | null } | null;
+};
+
+/** Datos de una factura global tal como se capturan. */
+export type DatosFacturaGlobal = {
+  idEmpresaEmisora: number;
+  idFormaPago: number;
+  observacion: string | null;
+  global: InformacionGlobalCfdi;
+  incluyeIva: boolean;
+  ventas: VentaGlobal[];
+};
+
+/**
  * Complementos de pago (CFDI 4.0 tipo "P"): un pago recibido que liquida, total
  * o parcialmente, una o más facturas de ingreso a crédito (método PPD). El
  * comprobante en sí es otra fila de `cfdi.factura` (`idTipoComprobante = 5`,
@@ -121,6 +183,8 @@ export type CancelarResult = { ok: true; mensaje: string } | { ok: false; error:
 
 /** `cfdi.tipo_comprobante` — el complemento de pago es su propio tipo. */
 export const TIPO_COMPROBANTE_PAGO = 5;
+/** `cfdi.tipo_comprobante` — la nota de crédito es un comprobante de egreso. */
+export const TIPO_COMPROBANTE_EGRESO = 2;
 /** `cfdi.uso` — CP01 "Pagos", uso de CFDI obligatorio en el receptor de un pago. */
 export const CVE_USO_CP01 = 24;
 /** `cfdi.metodo_pago` — único método que exige complemento de pago (crédito). */
@@ -162,7 +226,7 @@ export type ProgramacionCancelaciones = {
 /** Una solicitud de cancelación, en espera o ya resuelta, para el tablero. */
 export type SolicitudCancelacion = {
   id: number;
-  esPago: boolean;
+  tipo: "factura" | "nota" | "pago";
   serie: string | null;
   folio: number | null;
   folioFiscal: string | null;
@@ -193,7 +257,9 @@ export type FacturaPorPagar = {
   total: number;
   /** Suma de lo ya pagado por complementos previos (borrador o timbrados) vivos. */
   pagado: number;
-  /** `total - pagado`. */
+  /** Suma de las notas de crédito vivas (borrador o timbradas). */
+  acreditado: number;
+  /** `total - pagado - acreditado`, nunca negativo. */
   saldo: number;
   /** Parcialidad que le tocaría al próximo pago. */
   siguienteParcialidad: number;

@@ -2,6 +2,7 @@ import { renderToBuffer } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import { getContactoById } from "@/features/contactos-facturacion";
 import { listFormasPago, listMetodosPago, listMonedas, listRegimenesFiscales, listUsosCfdi, type CatalogoItem } from "@/lib/cfdi/catalogos";
+import { esPublicoGeneral } from "@/lib/cfdi/global";
 import { datosTimbre, urlQrSat } from "@/lib/cfdi/tfd";
 import { getLogoBytes } from "@/features/sucursales/repositories/sucursales-repository";
 import { FacturaPdfDocument, type DatosFiscalesPdf } from "./FacturaPdf";
@@ -73,7 +74,8 @@ export async function armarPdfFacturaBorrador(factura: FacturaDetalle, idCliente
     idMetodo: factura.idMetodo,
     idMoneda: factura.idMoneda,
     cpExpedicion: emisor?.codigoPostal ?? null,
-    codigoPostalReceptor: receptor?.codigoPostal ?? null,
+    // El domicilio del público en general es el lugar de expedición (ver `timbrar-factura.ts`).
+    codigoPostalReceptor: receptor && esPublicoGeneral(receptor) ? (emisor?.codigoPostal ?? null) : (receptor?.codigoPostal ?? null),
   });
 
   const facturaConDatosVivos: FacturaDetalle = {

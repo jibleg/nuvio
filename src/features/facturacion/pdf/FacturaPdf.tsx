@@ -1,6 +1,7 @@
 import { Document, Page, StyleSheet, Text, View, Image, Link } from "@react-pdf/renderer";
 import type { DatosTimbre } from "@/lib/cfdi/tfd";
 import { env } from "@/lib/env";
+import { describirPeriodoGlobal } from "@/lib/cfdi/global";
 import { describirRetenciones, ETIQUETA_IVA, impuestosCfdi, totalesFactura } from "@/lib/cfdi/impuestos";
 import { cantidadEnLetras } from "@/lib/cfdi/numero-a-letras";
 import type { FacturaDetalle } from "../types";
@@ -181,6 +182,8 @@ function esDescripcionEnorme(descripcion: string): boolean {
 }
 
 const TIPO_RELACION_LABEL: Record<string, string> = {
+  "01": "01 - Nota de crédito de los documentos relacionados",
+  "03": "03 - Devolución de mercancía sobre facturas previas",
   "04": "04 - Sustitución de los CFDI previos",
 };
 
@@ -213,6 +216,7 @@ export function FacturaPdfDocument({
   const esBorrador = !timbre;
   /** Timbrada, pero contra el ambiente de pruebas (sandbox) del PAC: el folio fiscal existe pero no tiene validez fiscal ante el SAT. */
   const esPrueba = !esBorrador && factura.ambienteTimbrado === "sandbox";
+  const documento = factura.tipo === "egreso" ? "NOTA DE CRÉDITO" : factura.esGlobal ? "FACTURA GLOBAL" : "FACTURA";
   const { subtotal, traslados, retencionIsr, retencionIva, total } = totalesFactura(factura.conceptos);
 
   return (
@@ -226,7 +230,7 @@ export function FacturaPdfDocument({
         <EncabezadoContinuacion
           emisorNombre={factura.emisorNombre}
           emisorRfc={factura.emisorRfc}
-          titulo={esBorrador ? "FACTURA · BORRADOR" : esPrueba ? "FACTURA · PRUEBA" : "FACTURA · CFDI 4.0"}
+          titulo={`${documento} · ${esBorrador ? "BORRADOR" : esPrueba ? "PRUEBA" : "CFDI 4.0"}`}
           detalle={
             esBorrador
               ? "Vista previa — sin folio fiscal"
@@ -245,7 +249,7 @@ export function FacturaPdfDocument({
           </View>
           <View style={styles.heroDerecha}>
             <Text style={styles.heroTitulo}>
-              {esBorrador ? "FACTURA · BORRADOR" : esPrueba ? "FACTURA · CFDI 4.0 · PRUEBA" : "FACTURA · CFDI 4.0"}
+              {`${documento} · ${esBorrador ? "BORRADOR" : esPrueba ? "CFDI 4.0 · PRUEBA" : "CFDI 4.0"}`}
             </Text>
             {esBorrador ? (
               <Text style={styles.heroFolio}>Vista previa — sin folio fiscal</Text>
@@ -318,6 +322,12 @@ export function FacturaPdfDocument({
               <Text style={styles.filaDatoEtiqueta}>Moneda</Text>
               <Text style={styles.filaDatoValor}>{datosFiscales.moneda}</Text>
             </View>
+            {factura.global && (
+              <View style={styles.comprobanteCol}>
+                <Text style={styles.filaDatoEtiqueta}>Periodo que ampara</Text>
+                <Text style={styles.filaDatoValor}>{describirPeriodoGlobal(factura.global)}</Text>
+              </View>
+            )}
           </View>
 
           {/* El encabezado de columnas se repite si la tabla continúa en otra página; ninguna fila se parte. */}
@@ -337,7 +347,7 @@ export function FacturaPdfDocument({
               return (
                 <View key={i} style={styles.tablaFila} wrap={esDescripcionEnorme(c.descripcion)}>
                   <View style={styles.colDescripcion}>
-                    <Text>{c.descripcion}</Text>
+                    <Text>{c.identificacion ? `${c.descripcion} · ${c.identificacion}` : c.descripcion}</Text>
                     {retenciones !== "" && <Text style={styles.retenciones}>{retenciones}</Text>}
                   </View>
                   <Text style={styles.colClave}>{c.claveProdServ}</Text>

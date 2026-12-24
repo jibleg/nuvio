@@ -1,7 +1,9 @@
 import { getContactoById } from "@/features/contactos-facturacion";
+import { esPublicoGeneral } from "@/lib/cfdi/global";
 import { getEmisorDetalle } from "../repositories/emisor-repository";
-import { actualizarCabecera, esBorradorDelCliente, reemplazarConceptos } from "../repositories/facturas-repository";
+import { actualizarCabecera, getFacturaDetalle, reemplazarConceptos } from "../repositories/facturas-repository";
 import type { CrearBorradorData, FacturaMutationResult } from "../types";
+import { ERROR_PUBLICO_GENERAL } from "./crear-borrador";
 import { ERROR_SOLO_MXN, esMonedaMxn } from "./validar-moneda";
 
 export async function actualizarBorradorUseCase(
@@ -9,8 +11,9 @@ export async function actualizarBorradorUseCase(
   idCliente: number,
   data: CrearBorradorData,
 ): Promise<FacturaMutationResult> {
-  const esBorrador = await esBorradorDelCliente(idFactura, idCliente);
-  if (!esBorrador) return { ok: false, error: "Esta factura ya no se puede editar." };
+  // Una global se edita con su propio formulario y una nota de crédito no se edita: se elimina y se rehace.
+  const actual = await getFacturaDetalle(idFactura, idCliente);
+  if (actual?.estado !== "borrador" || actual.tipo !== "ingreso" || actual.esGlobal) return { ok: false, error: "Esta factura ya no se puede editar." };
 
   const emisor = await getEmisorDetalle(data.idEmpresaEmisora, idCliente);
   if (!emisor) return { ok: false, error: "Selecciona una empresa emisora válida." };
@@ -19,6 +22,7 @@ export async function actualizarBorradorUseCase(
   if (!receptor || receptor.tipo !== "cliente") {
     return { ok: false, error: "Selecciona un cliente válido como receptor." };
   }
+  if (esPublicoGeneral(receptor)) return { ok: false, error: ERROR_PUBLICO_GENERAL };
   if (!receptor.activo) return { ok: false, error: "El cliente seleccionado está inactivo." };
 
   if (data.conceptos.length === 0) return { ok: false, error: "Agrega al menos un concepto." };

@@ -28,6 +28,25 @@ export async function listUsosCfdi(): Promise<CatalogoItem[]> {
     .orderBy(asc(uso.clave));
 }
 
+/**
+ * Uso de CFDI para un egreso: "Devoluciones, descuentos o bonificaciones", o
+ * "Sin efectos fiscales" si el régimen del receptor no lo admite (asalariados,
+ * público en general…). `null` si el catálogo no los trae.
+ */
+export async function getUsoEgreso(idRegimen: number): Promise<number | null> {
+  const [regimen, usos] = await Promise.all([
+    db.select({ clave: regimenFiscal.clave }).from(regimenFiscal).where(eq(regimenFiscal.id, idRegimen)).limit(1),
+    db
+      .select({ id: uso.id, clave: uso.clave, regimenes: uso.regimenes })
+      .from(uso)
+      .where(and(eq(uso.activo, 1), inArray(uso.clave, ["G02", "S01"]))),
+  ]);
+  const g02 = usos.find((u) => u.clave === "G02");
+  const admitidos = g02?.regimenes?.split(",").map((r) => r.trim()) ?? [];
+  if (g02 && regimen[0] && admitidos.includes(regimen[0].clave)) return g02.id;
+  return usos.find((u) => u.clave === "S01")?.id ?? null;
+}
+
 export async function listFormasPago(): Promise<CatalogoItem[]> {
   return db
     .select({ id: formaPago.id, clave: formaPago.clave, descripcion: formaPago.descripcion })

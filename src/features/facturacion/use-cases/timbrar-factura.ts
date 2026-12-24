@@ -4,6 +4,7 @@ import { listFormasPago, listMetodosPago, listMonedas, listRegimenesFiscales, li
 import { decryptSecret } from "@/lib/crypto/secrets";
 import { ahoraCfdi, fechaCfdi } from "@/lib/cfdi/fecha";
 import { errorImpuestos, impuestosCfdi, totalesFactura } from "@/lib/cfdi/impuestos";
+import { esPublicoGeneral, REGIMEN_SIN_OBLIGACIONES } from "@/lib/cfdi/global";
 import { leerLlavePrivada, sellar } from "@/lib/cfdi/sello";
 import { datosTimbre } from "@/lib/cfdi/tfd";
 import { CLAVE_MONEDA_MXN, OBJETO_IMP_NO, OBJETO_IMP_SI } from "@/lib/cfdi/types";
@@ -13,13 +14,15 @@ import { credencialesFinkok, type AmbienteTimbrado } from "@/lib/finkok/credenci
 import { timbrarConFinkok } from "@/lib/finkok/stamp";
 import { getEmisorDetalle } from "../repositories/emisor-repository";
 import {
+  descartarXmlSellado,
+  findFacturaPorFolioFiscal,
   getFacturaDetalle,
   getXmlPrevio,
   guardarXmlSellado,
   marcarTimbrada,
 } from "../repositories/facturas-repository";
 import { siguienteFolio } from "../repositories/folios-repository";
-import type { TimbrarResult } from "../types";
+import { admiteCobro, type FacturaDetalle, type TimbrarResult } from "../types";
 import { ERROR_SOLO_MXN } from "./validar-moneda";
 
 /** Decimales de `ValorUnitario`: 2, o los que traiga el precio más preciso (la BD guarda hasta 4). */
@@ -29,7 +32,30 @@ function decimalesPrecio(precios: number[]): number {
 }
 
 /**
- * Timbra un borrador con Finkok, en 3 fases (idempotente ante timeouts):
+ * La factura que acredita esta nota pudo cancelarse desde que se creó el
+ * borrador, o ser de prueba cuando la empresa ya timbra en real.
+ */
+async function errorFacturaAcreditada(
+  nota: FacturaDetalle,
+  idCliente: number,
+  ambiente: AmbienteTimbrado,
+): Promise<string | null> {
+  const referencia = nota.cfdiRelacionado ? await findFacturaPorFolioFiscal(nota.cfdiRelacionado, idCliente) : null;
+  const original = referencia ? await getFacturaDetalle(referencia.id, idCliente) : null;
+  if (!original) return "No se encontró la factura que acredita esta nota de crédito.";
+  if (original.estado !== "timbrada" || !admiteCobro(original.estatusCancelacion)) {
+    return "La factura que acredita esta nota está cancelada o en proceso de cancelación.";
+  }
+  if (original.ambienteTimbrado !== ambiente) {
+    return ambiente === "produccion"
+      ? "La factura original es de prueba: no puede acreditarse con una nota de crédito real."
+      : "La factura original es real y esta empresa está en modo de prueba.";
+  }
+  return null;
+}
+
+/**
+ * Timbra un borrador (factura o nota de crédito) con Finkok, en 3 fases (idempotente ante timeouts):
  * (1) sella y guarda el XML ANTES de llamar al PAC; (2) llama a Finkok fuera
  * de cualquier transacción; (3) si responde, guarda UUID/TFD y marca la
  * factura como timbrada. Si el paso 1 ya se hizo en un intento previo (el
@@ -51,7 +77,7 @@ export async function timbrarFacturaUseCase(
   const facturaDetalle = await getFacturaDetalle(idFactura, idCliente);
   if (!facturaDetalle) return { ok: false, error: "Factura no encontrada.", puedeReintentar: false };
   if (facturaDetalle.estado !== "borrador") {
-    return { ok: false, error: "Esta factura ya fue timbrada o cancelada.", puedeReintentar: false };
+    return { ok: false, error: "Este comprobante ya fue timbrado o cancelado.", puedeReintentar: false };
   }
   if (facturaDetalle.conceptos.length === 0) {
     return { ok: false, error: "La factura no tiene conceptos.", puedeReintentar: false };
@@ -79,13 +105,19 @@ export async function timbrarFacturaUseCase(
 
   const receptor = await getContactoById(facturaDetalle.idContactoFacturacion, idCliente);
   if (!receptor) return { ok: false, error: "No se pudo resolver el cliente receptor.", puedeReintentar: false };
+  if (facturaDetalle.tipo === "egreso") {
+    const error = await errorFacturaAcreditada(facturaDetalle, idCliente, ambiente);
+    if (error) return { ok: false, error, puedeReintentar: false };
+  }
+  // El SAT fija los datos fiscales del público en general: su domicilio es el lugar de expedición.
+  const aPublicoGeneral = esPublicoGeneral(receptor);
   if (!receptor.idRegimen) {
     return { ok: false, error: "El cliente receptor no tiene régimen fiscal capturado.", puedeReintentar: false };
   }
-  if (!receptor.codigoPostal) {
+  const cpReceptor = aPublicoGeneral ? cpEmisor : receptor.codigoPostal;
+  if (!cpReceptor) {
     return { ok: false, error: "El cliente receptor no tiene código postal capturado.", puedeReintentar: false };
   }
-  const cpReceptor = receptor.codigoPostal;
   const idRegimenReceptor = receptor.idRegimen;
 
   const [regimenes, usos, formasPago, metodosPago, monedas] = await Promise.all([
@@ -97,7 +129,7 @@ export async function timbrarFacturaUseCase(
   ]);
   const clave = (lista: { id: number; clave: string }[], id: number) => lista.find((x) => x.id === id)?.clave;
   const claveRegimenEmisor = clave(regimenes, emisor.idRegimen);
-  const claveRegimenReceptor = clave(regimenes, idRegimenReceptor);
+  const claveRegimenReceptor = aPublicoGeneral ? REGIMEN_SIN_OBLIGACIONES : clave(regimenes, idRegimenReceptor);
   const claveUso = clave(usos, facturaDetalle.idUso);
   const claveFormaPago = clave(formasPago, facturaDetalle.idFormaPago);
   const claveMetodoPago = clave(metodosPago, facturaDetalle.idMetodo);
@@ -114,10 +146,11 @@ export async function timbrarFacturaUseCase(
 
   const conceptosCfdi: ConceptoCfdi[] = facturaDetalle.conceptos.map((c) => ({
     claveProdServ: c.claveProdServ,
-    noIdentificacion: "",
+    noIdentificacion: c.identificacion ?? "",
     cantidad: c.cantidad,
     claveUnidad: c.claveUnidad,
-    unidad: c.claveUnidad,
+    // La factura global no admite el atributo `Unidad`.
+    unidad: facturaDetalle.esGlobal ? "" : c.claveUnidad,
     descripcion: c.descripcion,
     valorUnitario: c.valorUnitario,
     importe: c.importe,
@@ -143,8 +176,9 @@ export async function timbrarFacturaUseCase(
       condicionesDePago: "",
       metodoPago: claveMetodoPago,
       moneda: claveMoneda,
-      tipoDeComprobante: "I",
+      tipoDeComprobante: facturaDetalle.tipo === "egreso" ? "E" : "I",
       lugarExpedicion: cpCfdi(cpEmisor),
+      informacionGlobal: facturaDetalle.global,
       cfdiRelacionados:
         facturaDetalle.cfdiRelacionado && facturaDetalle.tipoRelacion
           ? { tipoRelacion: facturaDetalle.tipoRelacion, uuids: [facturaDetalle.cfdiRelacionado] }
@@ -191,6 +225,10 @@ export async function timbrarFacturaUseCase(
 
   const resultado = await timbrarConFinkok(xmlSellado, credencialesFinkok(ambiente));
   if (!resultado.ok) {
+    // Una factura rechazada se corrige editándola, y al guardar se descarta su
+    // XML. Una nota de crédito no se edita: sin esto, reintentar tras corregir
+    // los datos del cliente reenviaría el mismo XML rechazado.
+    if (resultado.rechazoCierto && facturaDetalle.tipo === "egreso") await descartarXmlSellado(idFactura);
     return { ok: false, error: resultado.mensaje, puedeReintentar: !resultado.rechazoCierto };
   }
 

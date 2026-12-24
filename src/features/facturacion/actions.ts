@@ -18,13 +18,18 @@ import {
   type CatalogoItem,
   type MetodoPagoItem,
 } from "@/lib/cfdi/catalogos";
+import { esPublicoGeneral } from "@/lib/cfdi/global";
 import { CLAVE_MONEDA_MXN } from "@/lib/cfdi/types";
 import type { CodigoMotivo } from "@/lib/finkok/cancel-soap";
 import type { EnviarCorreoResult } from "@/lib/email/sparkpost";
 import {
   borradorFormSchema,
+  facturaGlobalSchema,
+  notaCreditoSchema,
   programacionCancelacionesSchema,
   type BorradorFormInput,
+  type FacturaGlobalInput,
+  type NotaCreditoInput,
   type ProgramacionCancelacionesInput,
 } from "./schemas";
 import { guardarProgramacion } from "./repositories/cancelaciones-repository";
@@ -35,6 +40,8 @@ import { actualizarBorradorUseCase } from "./use-cases/actualizar-borrador";
 import { cancelarFacturaUseCase } from "./use-cases/cancelar-factura";
 import { cancelarPagoUseCase } from "./use-cases/cancelar-pago";
 import { crearBorradorUseCase } from "./use-cases/crear-borrador";
+import { crearNotaCreditoUseCase } from "./use-cases/crear-nota-credito";
+import { actualizarFacturaGlobalUseCase, crearFacturaGlobalUseCase } from "./use-cases/factura-global";
 import { crearBorradorPagoUseCase } from "./use-cases/crear-borrador-pago";
 import { enviarFacturaCorreoUseCase } from "./use-cases/enviar-factura-correo";
 import { enviarRecordatorioPagoUseCase } from "./use-cases/enviar-recordatorio-pago";
@@ -62,11 +69,12 @@ const MANAGE = "facturas.write";
 
 export type FacturaActionResult = { error: string };
 
-/** Resumen, Consultar y Facturar viven en rutas distintas; una mutación de factura afecta a las tres. */
+/** Resumen, Consultar, Facturar y Notas viven en rutas distintas; una mutación de factura afecta a todas. */
 function revalidarFacturacion(): void {
   revalidatePath(ROUTES.facturacion);
   revalidatePath(ROUTES.consultarFacturas);
   revalidatePath(ROUTES.facturar);
+  revalidatePath(ROUTES.notasCredito);
 }
 
 export async function getFacturaDetalleAction(id: number): Promise<FacturaDetalle | null> {
@@ -82,7 +90,8 @@ export async function listEmisoresAction(): Promise<EmisorListItem[]> {
 export async function listClientesFacturablesAction(): Promise<ContactoListItem[]> {
   const session = await requirePermission(VIEW);
   const contactos = await getContactosList(session.cliente.id);
-  return contactos.filter((c) => c.tipo === "cliente" && c.activo);
+  // Al público en general se le factura desde la factura global.
+  return contactos.filter((c) => c.tipo === "cliente" && c.activo && !esPublicoGeneral(c));
 }
 
 export type CatalogosFactura = {
@@ -251,6 +260,37 @@ export async function refacturarAction(idFacturaOriginal: number): Promise<Factu
 export async function recurrirFacturaAction(idFacturaOriginal: number): Promise<FacturaMutationResult> {
   const session = await requirePermission(MANAGE);
   const result = await recurrirFacturaUseCase(idFacturaOriginal, session.cliente.id, session.usuario.id);
+  if (result.ok) revalidarFacturacion();
+  return result;
+}
+
+// ---- Factura global y notas de crédito ----
+
+/** Crea la factura global, o guarda los cambios si `id` es la de un borrador. */
+export async function guardarFacturaGlobalAction(
+  input: FacturaGlobalInput,
+  id: number | null,
+): Promise<FacturaMutationResult> {
+  const session = await requirePermission(MANAGE);
+
+  const parsed = facturaGlobalSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los datos." };
+
+  const result =
+    id === null
+      ? await crearFacturaGlobalUseCase(session.cliente.id, session.usuario.id, parsed.data)
+      : await actualizarFacturaGlobalUseCase(id, session.cliente.id, parsed.data);
+  if (result.ok) revalidarFacturacion();
+  return result;
+}
+
+export async function crearNotaCreditoAction(input: NotaCreditoInput): Promise<FacturaMutationResult> {
+  const session = await requirePermission(MANAGE);
+
+  const parsed = notaCreditoSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Revisa los datos." };
+
+  const result = await crearNotaCreditoUseCase(session.cliente.id, session.usuario.id, parsed.data);
   if (result.ok) revalidarFacturacion();
   return result;
 }

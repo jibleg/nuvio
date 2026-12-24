@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LARGO_FOLIO_VENTA } from "@/lib/cfdi/global";
 import { errorImpuestos } from "@/lib/cfdi/impuestos";
 import { impuestosShape } from "@/lib/cfdi/impuestos-schema";
 
@@ -30,6 +31,14 @@ const conceptoSchema = z
     if (message) ctx.addIssue({ code: "custom", message });
   });
 
+const observacion = z
+  .string()
+  .trim()
+  .max(500)
+  .transform((v) => (v === "" ? null : v))
+  .nullable()
+  .default(null);
+
 export const borradorFormSchema = z.object({
   idEmpresaEmisora: idRequerido("Selecciona la empresa emisora"),
   idContactoFacturacion: idRequerido("Selecciona el cliente"),
@@ -37,16 +46,59 @@ export const borradorFormSchema = z.object({
   idFormaPago: idRequerido("Selecciona la forma de pago"),
   idMetodo: idRequerido("Selecciona el método de pago"),
   idMoneda: idRequerido("Selecciona la moneda"),
-  observacion: z
-    .string()
-    .trim()
-    .max(500)
-    .transform((v) => (v === "" ? null : v))
-    .nullable()
-    .default(null),
+  observacion,
   conceptos: z.array(conceptoSchema).min(1, "Agrega al menos un concepto"),
 });
 export type BorradorFormInput = z.input<typeof borradorFormSchema>;
+
+/** Tope de renglones por comprobante: más vale el corte del día que miles de tickets sueltos. */
+const MAX_VENTAS = 1000;
+const importePositivo = z.number().finite().positive("Los importes deben ser mayores a cero.").max(999_999_999);
+
+export const notaCreditoSchema = z.object({
+  idFactura: z.number().int().positive(),
+  tipoRelacion: z.enum(["01", "03"]),
+  idFormaPago: z.number("Selecciona la forma de pago.").int().positive("Selecciona la forma de pago."),
+  observacion,
+  contenido: z.discriminatedUnion("modo", [
+    z.object({
+      modo: z.literal("monto"),
+      monto: importePositivo,
+      concepto: z.string().trim().min(1, "Describe el descuento o ajuste.").max(1000),
+    }),
+    z.object({
+      modo: z.literal("conceptos"),
+      partidas: z
+        .array(z.object({ indice: z.number().int().min(0), cantidad: z.number().int().positive() }))
+        .min(1, "Elige al menos un concepto.")
+        .refine((p) => new Set(p.map((x) => x.indice)).size === p.length, "Hay conceptos repetidos."),
+    }),
+  ]),
+});
+export type NotaCreditoInput = z.input<typeof notaCreditoSchema>;
+
+export const facturaGlobalSchema = z.object({
+  idEmpresaEmisora: z.number().int().positive("Selecciona la empresa emisora."),
+  idFormaPago: z.number().int().positive("Selecciona la forma de pago."),
+  observacion,
+  global: z.object({ periodicidad: z.string(), meses: z.string(), anio: z.number().int() }),
+  incluyeIva: z.boolean(),
+  ventas: z
+    .array(
+      z.object({
+        folio: z
+          .string()
+          .trim()
+          .min(1, "Cada venta necesita su folio.")
+          .max(LARGO_FOLIO_VENTA, `El folio de cada venta admite hasta ${LARGO_FOLIO_VENTA} caracteres.`),
+        importe: importePositivo,
+        iva: impuestosShape.iva,
+      }),
+    )
+    .min(1, "Agrega al menos una venta.")
+    .max(MAX_VENTAS, `Una factura global admite hasta ${MAX_VENTAS} ventas; agrupa por corte.`),
+});
+export type FacturaGlobalInput = z.input<typeof facturaGlobalSchema>;
 
 export const programacionCancelacionesSchema = z.object({
   activo: z.boolean(),

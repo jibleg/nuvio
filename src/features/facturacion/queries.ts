@@ -17,6 +17,7 @@ import {
   listFacturas,
   listFacturasTimbradasEnRango,
 } from "./repositories/facturas-repository";
+import { listNotasCredito, listNotasDeFactura } from "./repositories/notas-credito-repository";
 import {
   getPagoDetalle,
   getSaldoPendiente,
@@ -27,12 +28,15 @@ import {
   listPagosTimbradosEnRango,
 } from "./repositories/pagos-repository";
 import type { EmisorListItem } from "./repositories/emisor-repository";
+import { TIPO_COMPROBANTE_EGRESO } from "./types";
 import type {
   FacturaConsultaItem,
   FacturaDetalle,
   FacturaListItem,
   FacturaPorPagar,
   FacturaResumenRelacion,
+  NotaAplicada,
+  NotaCreditoListItem,
   PagoAplicado,
   PagoDetalle,
   PagoListItem,
@@ -79,7 +83,15 @@ export function getPagosDeFactura(idFactura: number, idCliente: number): Promise
   return listPagosDeFactura(idFactura, idCliente);
 }
 
-/** La factura original a la que este CFDI sustituye (por su folio fiscal), si aplica. */
+export function getNotasCreditoList(idCliente: number): Promise<NotaCreditoListItem[]> {
+  return listNotasCredito(idCliente);
+}
+
+export function getNotasDeFactura(folioFiscal: string, idCliente: number): Promise<NotaAplicada[]> {
+  return listNotasDeFactura(folioFiscal, idCliente);
+}
+
+/** La factura a la que este CFDI sustituye o acredita (por su folio fiscal), si aplica. */
 export function getFacturaOriginal(folioFiscal: string, idCliente: number): Promise<FacturaResumenRelacion | null> {
   return findFacturaPorFolioFiscal(folioFiscal, idCliente);
 }
@@ -126,6 +138,15 @@ export function getFacturasTimbradasEnRango(
   idEmpresaEmisora?: number,
 ): Promise<{ id: number; folioFiscal: string | null }[]> {
   return listFacturasTimbradasEnRango(idCliente, desde, hasta, idEmpresaEmisora);
+}
+
+export function getNotasTimbradasEnRango(
+  idCliente: number,
+  desde: string,
+  hasta: string,
+  idEmpresaEmisora?: number,
+): Promise<{ id: number; folioFiscal: string | null }[]> {
+  return listFacturasTimbradasEnRango(idCliente, desde, hasta, idEmpresaEmisora, TIPO_COMPROBANTE_EGRESO);
 }
 
 export function getPagosTimbradosEnRango(

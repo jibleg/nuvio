@@ -22,6 +22,10 @@ export const ROUTES = {
   /** Bandeja de trabajo: prefacturas (borradores), timbrado y alta de facturas. */
   facturar: "/facturacion/emitir",
   nuevaFactura: "/facturacion/emitir/nueva",
+  /** Ventas al público en general de un periodo, en un solo CFDI. */
+  facturaGlobal: "/facturacion/emitir/global",
+  notasCredito: "/facturacion/notas",
+  nuevaNotaCredito: "/facturacion/notas/nueva",
   consultarFacturas: "/facturacion/consultar",
   productosServicios: "/facturacion/productos",
   pos: "/pos",

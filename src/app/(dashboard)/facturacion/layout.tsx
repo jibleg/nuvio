@@ -30,6 +30,7 @@ export default async function FacturacionLayout({
   }
   items.push(
     { label: "Consultas", href: ROUTES.consultarFacturas, icon: "search", accent: "brand" },
+    { label: "Notas de crédito", href: ROUTES.notasCredito, icon: "receipt", accent: "brand" },
     { label: "Complementos", href: `${ROUTES.facturacion}/pagos`, icon: "credit-card", accent: "brand" },
   );
   if (hasPermission(session.permisos, PRODUCTOS_VIEW)) {

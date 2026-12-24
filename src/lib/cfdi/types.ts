@@ -82,12 +82,19 @@ export interface ReceptorCfdi {
 
 /**
  * `CfdiRelacionados`: liga este comprobante a uno o más CFDI previos.
- * Nuvio solo emite el caso de refacturación (`TipoRelacion = "04"`,
- * sustitución de los CFDI previos), siempre con un único UUID.
+ * Nuvio emite la refacturación (`TipoRelacion = "04"`) y las notas de crédito
+ * ("01" y "03"), siempre con un único UUID.
  */
 export interface CfdiRelacionadosCfdi {
   tipoRelacion: string;
   uuids: string[];
+}
+
+/** `InformacionGlobal`: el periodo que ampara una factura global al público en general. */
+export interface InformacionGlobalCfdi {
+  periodicidad: string;
+  meses: string;
+  anio: number;
 }
 
 /** Todo lo que el XML necesita, ya traducido y sin rastro de la BD. */
@@ -102,7 +109,9 @@ export interface ComprobanteCfdi {
   moneda: string;
   tipoDeComprobante: string;
   lugarExpedicion: string;
-  /** Presente solo al refacturar: liga este CFDI al que sustituye. */
+  /** Presente solo en la factura global. */
+  informacionGlobal?: InformacionGlobalCfdi | null;
+  /** Presente al refacturar y en las notas de crédito. */
   cfdiRelacionados?: CfdiRelacionadosCfdi | null;
   emisor: EmisorCfdi;
   receptor: ReceptorCfdi;

@@ -1,7 +1,7 @@
 import { createBorrador, getFacturaDetalle } from "../repositories/facturas-repository";
 import type { ConceptoInput, FacturaMutationResult } from "../types";
 
-/** `CfdiRelacionados/@TipoRelacion` — sustitución de los CFDI previos (el único que emite Nuvio). */
+/** `CfdiRelacionados/@TipoRelacion` — sustitución de los CFDI previos. */
 const TIPO_RELACION_SUSTITUCION = "04";
 
 /**
@@ -20,6 +20,7 @@ export async function refacturarUseCase(
 ): Promise<FacturaMutationResult> {
   const original = await getFacturaDetalle(idFacturaOriginal, idCliente);
   if (!original) return { ok: false, error: "Factura original no encontrada." };
+  if (original.tipo !== "ingreso") return { ok: false, error: "Una nota de crédito no se refactura." };
   if (original.estado !== "timbrada") {
     return { ok: false, error: "Solo se puede refacturar una factura timbrada y vigente." };
   }
@@ -36,6 +37,7 @@ export async function refacturarUseCase(
     idMoneda: original.idMoneda,
     observacion: original.observacion,
     conceptos,
+    global: original.global,
     cfdiRelacionado: original.folioFiscal,
     tipoRelacion: TIPO_RELACION_SUSTITUCION,
   });

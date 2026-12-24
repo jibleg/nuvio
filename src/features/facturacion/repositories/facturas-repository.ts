@@ -12,6 +12,10 @@ import type {
   FacturaListItem,
   FacturaResumenRelacion,
 } from "../types";
+import { TIPO_COMPROBANTE_EGRESO } from "../types";
+
+/** `db` o la transacción en curso. */
+export type Ejecutor = Pick<typeof db, "select" | "insert" | "update" | "delete">;
 
 /** `cfdi.tipo_comprobante` — comprobante de Ingreso. Compartido con `pagos-repository` (tipo Pago = 5, ver `TIPO_COMPROBANTE_PAGO` en `../types`). */
 export const TIPO_COMPROBANTE_INGRESO = 1;
@@ -56,15 +60,10 @@ const listSelect = {
   rfcCol: factura.rfc,
   idEmpresaEmisora: factura.idEmpresaEmisora,
   idContactoFacturacion: factura.idContactoFacturacion,
+  cfdiRelacionado: factura.cfdiRelacionado,
+  globalPeriodicidad: factura.globalPeriodicidad,
 };
 
-/**
- * Facturas de un cliente — filtra por `cve_cliente` de la empresa EMISORA
- * (`factura` no tiene columna de tenant propia) y por `idTipoComprobante`
- * Ingreso: los complementos de pago (tipo P, ver `TIPO_COMPROBANTE_PAGO` en
- * `../types`) son otra fila de esta misma tabla y tienen su propio listado
- * (`pagos-repository`), no deben mezclarse aquí.
- */
 /**
  * Total de un borrador calculado de sus conceptos vivos: `factura.importe` solo
  * se escribe al timbrar. Redondea por grupo de impuesto, igual que
@@ -85,7 +84,20 @@ const totalBorradorSql = sql<string | null>`(
   where c.cve_factura = ${factura.id} and c.activo = 1
 )`;
 
-export async function listFacturas(idCliente: number): Promise<FacturaListItem[]> {
+/** Facturas de ingreso (incluidas las globales) de un cliente. */
+export function listFacturas(idCliente: number): Promise<FacturaListItem[]> {
+  return listComprobantes(idCliente, TIPO_COMPROBANTE_INGRESO);
+}
+
+/**
+ * Comprobantes de un tipo — filtra por `cve_cliente` de la empresa EMISORA
+ * (`factura` no tiene columna de tenant propia). Ingresos, egresos y pagos son
+ * filas de esta misma tabla y cada uno tiene su listado: no deben mezclarse.
+ */
+export async function listComprobantes(
+  idCliente: number,
+  idTipoComprobante: number,
+): Promise<(FacturaListItem & { cfdiRelacionado: string | null })[]> {
   const rows = await db
     .select({
       ...listSelect,
@@ -99,7 +111,7 @@ export async function listFacturas(idCliente: number): Promise<FacturaListItem[]
     .from(factura)
     .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
     .leftJoin(contactosFacturacion, eq(contactosFacturacion.id, factura.idContactoFacturacion))
-    .where(and(eq(empresas.idCliente, idCliente), eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO)))
+    .where(and(eq(empresas.idCliente, idCliente), eq(factura.idTipoComprobante, idTipoComprobante)))
     .orderBy(desc(factura.id));
 
   // Emisor, receptor y total son snapshots que se escriben al timbrar; un
@@ -117,9 +129,12 @@ export async function listFacturas(idCliente: number): Promise<FacturaListItem[]
     receptorRfc: r.rfcCol ?? r.receptorRfcVivo,
     total: r.importe ?? r.totalBorrador,
     fechaTimbrado: r.fechaTimbrado,
+    esGlobal: r.globalPeriodicidad !== null,
+    cfdiRelacionado: r.cfdiRelacionado,
   }));
 }
 
+/** Detalle de una factura o de una nota de crédito (se distinguen por `tipo`). */
 export async function getFacturaDetalle(id: number, idCliente: number): Promise<FacturaDetalle | null> {
   const [row] = await db
     .select({
@@ -129,21 +144,27 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
       idMetodo: factura.idMetodo,
       idMoneda: factura.idMoneda,
       observacion: factura.observacion,
-      cfdiRelacionado: factura.cfdiRelacionado,
       tipoRelacion: factura.tipoRelacion,
+      idTipoComprobante: factura.idTipoComprobante,
+      globalMeses: factura.globalMeses,
+      globalAnio: factura.globalAnio,
       ambienteTimbrado: factura.ambienteTimbrado,
       idRegimenEmisor: factura.idRegimenEmisor,
       idRegimenReceptor: factura.idRegimen,
       cpExpedicion: factura.cpExpedicion,
       codigoPostalReceptor: factura.codigoPostal,
+      // En un borrador el receptor aún no se congela: se muestra el cliente ligado.
+      receptorRazonSocial: contactosFacturacion.razonSocial,
+      receptorRfcVivo: contactosFacturacion.rfc,
     })
     .from(factura)
     .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
+    .leftJoin(contactosFacturacion, eq(contactosFacturacion.id, factura.idContactoFacturacion))
     .where(
       and(
         eq(factura.id, id),
         eq(empresas.idCliente, idCliente),
-        eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
+        inArray(factura.idTipoComprobante, [TIPO_COMPROBANTE_INGRESO, TIPO_COMPROBANTE_EGRESO]),
       ),
     )
     .limit(1);
@@ -156,6 +177,7 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
       claveProdServ: servicio.clave,
       idUnidad: concepto.idUnidad,
       claveUnidad: unidad.clave,
+      identificacion: concepto.identificacion,
       cantidad: concepto.cantidad,
       descripcion: concepto.descripcion,
       precio: concepto.precio,
@@ -170,6 +192,11 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
 
   return {
     id: row.id,
+    tipo: row.idTipoComprobante === TIPO_COMPROBANTE_EGRESO ? "egreso" : "ingreso",
+    esGlobal: row.globalPeriodicidad !== null,
+    global: row.globalPeriodicidad
+      ? { periodicidad: row.globalPeriodicidad, meses: row.globalMeses ?? "", anio: row.globalAnio ?? 0 }
+      : null,
     estado: toEstado(row.tipoFactura, row.estatusCancelacion),
     estatusCancelacion: row.estatusCancelacion,
     serie: row.serie,
@@ -177,8 +204,8 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
     folioFiscal: row.folioFiscal,
     emisorNombre: row.emisorNombreCol,
     emisorRfc: row.emisorRfcCol,
-    receptorNombre: row.nombreCol,
-    receptorRfc: row.rfcCol,
+    receptorNombre: row.nombreCol ?? row.receptorRazonSocial,
+    receptorRfc: row.rfcCol ?? row.receptorRfcVivo,
     total: row.importe,
     fechaTimbrado: row.fechaTimbrado,
     idEmpresaEmisora: row.idEmpresaEmisora,
@@ -201,6 +228,7 @@ export async function getFacturaDetalle(id: number, idCliente: number): Promise<
       idUnidad: c.idUnidad,
       claveUnidad: c.claveUnidad ?? "",
       descripcion: c.descripcion ?? "",
+      identificacion: c.identificacion,
       cantidad: c.cantidad,
       valorUnitario: Number(c.precio),
       ...(impuestos.get(c.id) ?? SIN_IMPUESTOS),
@@ -239,16 +267,17 @@ async function impuestosPorConcepto(idsConceptos: number[]): Promise<Map<number,
   return porConcepto;
 }
 
-async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[]): Promise<void> {
+async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[], tx: Ejecutor = db): Promise<void> {
   for (const [i, c] of conceptos.entries()) {
     const importe = c.cantidad * c.valorUnitario;
-    const [{ id: idConcepto }] = await db
+    const [{ id: idConcepto }] = await tx
       .insert(concepto)
       .values({
         idFactura,
         idServicio: c.idServicio,
         idUnidad: c.idUnidad,
         descripcion: c.descripcion,
+        identificacion: c.identificacion || null,
         cantidad: c.cantidad,
         precio: String(c.valorUnitario),
         importe: String(importe),
@@ -263,7 +292,7 @@ async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[]):
       ...retenciones.map((r) => ({ ...r, tipo: TIPO_RETENCION })),
     ];
     if (filas.length > 0) {
-      await db.insert(conceptoImpuestos).values(
+      await tx.insert(conceptoImpuestos).values(
         filas.map((f) => ({
           idConcepto,
           idFactor: f.tipoFactor === FACTOR_EXENTO ? CVE_FACTOR_EXENTO : CVE_FACTOR_TASA,
@@ -280,11 +309,17 @@ async function insertarConceptos(idFactura: number, conceptos: ConceptoInput[]):
 }
 
 /** La pertenencia del emisor/receptor al cliente ya se validó en el use-case. */
-export async function createBorrador(idUsuario: number, data: CrearBorradorData): Promise<number> {
+export async function createBorrador(
+  idUsuario: number,
+  data: CrearBorradorData,
+  /** Solo para notas de crédito: guardan su total desde el borrador, porque ya apartan saldo de la factura. */
+  egreso?: { total: number; tx: Ejecutor },
+): Promise<number> {
   const idCondicion = data.idMetodo === 2 ? 2 : 1; // PPD(2)->CREDITO(2), PUE(1)/N(-1)->CONTADO(1)
   const { fecha, hora } = ahoraCfdi();
 
-  const [{ id }] = await db
+  const tx = egreso?.tx ?? db;
+  const [{ id }] = await tx
     .insert(factura)
     .values({
       idContactoFacturacion: data.idContactoFacturacion,
@@ -295,10 +330,12 @@ export async function createBorrador(idUsuario: number, data: CrearBorradorData)
       idCondicion,
       idMoneda: data.idMoneda,
       idUsuario,
-      idTipoComprobante: TIPO_COMPROBANTE_INGRESO,
+      idTipoComprobante: egreso ? TIPO_COMPROBANTE_EGRESO : TIPO_COMPROBANTE_INGRESO,
+      importe: egreso ? String(egreso.total) : null,
       observacion: data.observacion,
       cfdiRelacionado: data.cfdiRelacionado ?? null,
       tipoRelacion: data.tipoRelacion ?? null,
+      ...columnasGlobal(data.global),
       fecha,
       hora,
       tipoFactura: 0,
@@ -307,8 +344,13 @@ export async function createBorrador(idUsuario: number, data: CrearBorradorData)
     })
     .returning({ id: factura.id });
 
-  await insertarConceptos(id, data.conceptos);
+  await insertarConceptos(id, data.conceptos, tx);
   return id;
+}
+
+function columnasGlobal(global: CrearBorradorData["global"]) {
+  if (!global) return {};
+  return { globalPeriodicidad: global.periodicidad, globalMeses: global.meses, globalAnio: global.anio };
 }
 
 async function borrarConceptos(idFactura: number): Promise<void> {
@@ -351,12 +393,13 @@ export async function actualizarCabecera(
       idCondicion,
       idMoneda: data.idMoneda,
       observacion: data.observacion,
+      ...columnasGlobal(data.global),
       xmlResponse: null,
     })
     .where(eq(factura.id, idFactura));
 }
 
-/** true si la factura pertenece al cliente y sigue en borrador (editable/timbrable). */
+/** true si el comprobante pertenece al cliente y sigue en borrador (eliminable). */
 export async function esBorradorDelCliente(id: number, idCliente: number): Promise<boolean> {
   const [row] = await db
     .select({ id: factura.id })
@@ -438,6 +481,14 @@ export async function getXmlPrevio(idFactura: number): Promise<string | null> {
  */
 export async function guardarXmlSellado(idFactura: number, xmlSellado: string): Promise<void> {
   await db.update(factura).set({ xmlResponse: xmlSellado }).where(eq(factura.id, idFactura));
+}
+
+/** Solo tras un rechazo cierto del PAC: el siguiente intento arma un XML nuevo. */
+export async function descartarXmlSellado(idFactura: number): Promise<void> {
+  await db
+    .update(factura)
+    .set({ xmlResponse: null })
+    .where(and(eq(factura.id, idFactura), eq(factura.tipoFactura, 0)));
 }
 
 export type DatosTimbrado = {
@@ -534,10 +585,11 @@ export async function listFacturasTimbradasEnRango(
   desde: string,
   hasta: string,
   idEmpresaEmisora?: number,
+  idTipoComprobante: number = TIPO_COMPROBANTE_INGRESO,
 ): Promise<{ id: number; folioFiscal: string | null }[]> {
   const condiciones = [
     eq(empresas.idCliente, idCliente),
-    eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
+    eq(factura.idTipoComprobante, idTipoComprobante),
     eq(factura.tipoFactura, 1),
     sql`coalesce(${factura.estatusCancelacion}, '') <> 'cancelada'`,
     gte(factura.fechaTimbrado, desde),

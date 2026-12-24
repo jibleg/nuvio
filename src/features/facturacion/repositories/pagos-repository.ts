@@ -16,6 +16,7 @@ import {
   type PagoDocumentoDetalle,
   type PagoListItem,
 } from "../types";
+import { notasVivasSql } from "./notas-credito-repository";
 import { TIPO_COMPROBANTE_INGRESO, toAmbiente, toEstado } from "./facturas-repository";
 
 /** Mismo redondeo que el XML. */
@@ -56,6 +57,14 @@ const parcialidadesPreviasSql = sql<number>`(
        and ${documentoRelacionado.activo} = 1
        and coalesce(factura_complemento_vivo.estatus_cancelacion, '') <> 'cancelada'
   )`;
+
+/**
+ * Lo que falta por cobrar. Nunca negativo: si la nota de crédito supera lo que
+ * se debía, la diferencia es un reembolso al cliente, no un adeudo.
+ */
+function calcularSaldo(total: number, pagado: number, acreditado: number): number {
+  return Math.max(0, Math.round((total - pagado - acreditado) * 100) / 100);
+}
 
 /** Versión SQL de `admiteCobro` (`../types`): deben cambiar juntas. */
 const estatusAdmiteCobro = or(isNull(factura.estatusCancelacion), eq(factura.estatusCancelacion, "rechazada"));
@@ -110,6 +119,7 @@ export async function listSaldosPpd(
       fechaTimbrado: factura.fechaTimbrado,
       total: factura.importe,
       pagado: pagadoPrevioSql,
+      acreditado: notasVivasSql,
       parcialidadesPrevias: parcialidadesPreviasSql,
     })
     .from(factura)
@@ -121,7 +131,8 @@ export async function listSaldosPpd(
     .map((r) => {
       const total = Number(r.total ?? 0);
       const pagado = Number(r.pagado ?? 0);
-      const saldo = Math.round((total - pagado) * 100) / 100;
+      const acreditado = Number(r.acreditado);
+      const saldo = calcularSaldo(total, pagado, acreditado);
       return {
         id: r.id,
         serie: r.serie,
@@ -135,6 +146,7 @@ export async function listSaldosPpd(
         fechaTimbrado: r.fechaTimbrado,
         total,
         pagado,
+        acreditado,
         saldo,
         siguienteParcialidad: r.parcialidadesPrevias + 1,
       };
@@ -144,7 +156,7 @@ export async function listSaldosPpd(
 /** Saldo pendiente de UNA factura de ingreso PPD (para la tarjeta de "Saldo pendiente" en su detalle). `null` si no es PPD o no está timbrada. */
 export async function getSaldoPendiente(idFactura: number, idCliente: number): Promise<number | null> {
   const [row] = await db
-    .select({ total: factura.importe, pagado: pagadoPrevioSql })
+    .select({ total: factura.importe, pagado: pagadoPrevioSql, acreditado: notasVivasSql })
     .from(factura)
     .innerJoin(empresas, eq(empresas.id, factura.idEmpresaEmisora))
     .where(
@@ -161,8 +173,7 @@ export async function getSaldoPendiente(idFactura: number, idCliente: number): P
     )
     .limit(1);
   if (!row) return null;
-  const saldo = Math.round((Number(row.total ?? 0) - Number(row.pagado ?? 0)) * 100) / 100;
-  return saldo;
+  return calcularSaldo(Number(row.total ?? 0), Number(row.pagado ?? 0), Number(row.acreditado));
 }
 
 interface IngresoParaPago {
@@ -183,8 +194,7 @@ interface IngresoParaPago {
   codigoPostal: number | null;
   idRegimen: number | null;
   email: string | null;
-  total: number;
-  pagadoPrevio: number;
+  saldo: number;
   parcialidadesPrevias: number;
 }
 
@@ -200,6 +210,9 @@ export async function crearBorradorPago(
 
   return db.transaction(async (tx) => {
     const ids = documentos.map((d) => d.idFactura);
+    // El candado va en su propia sentencia: la que suma pagos y notas de crédito
+    // tiene que empezar después de obtenerlo, o leería los saldos de antes de la espera.
+    await tx.select({ id: factura.id }).from(factura).where(inArray(factura.id, ids)).orderBy(factura.id).for("update");
     const ingresos = await tx
       .select({
         id: factura.id,
@@ -221,6 +234,7 @@ export async function crearBorradorPago(
         email: factura.email,
         total: factura.importe,
         pagadoPrevio: pagadoPrevioSql,
+        acreditado: notasVivasSql,
         parcialidadesPrevias: parcialidadesPreviasSql,
       })
       .from(factura)
@@ -234,20 +248,18 @@ export async function crearBorradorPago(
           estatusAdmiteCobro,
           isNotNull(factura.idContactoFacturacion),
         ),
-      )
-      .for("update");
+      );
 
     if (ingresos.length !== documentos.length) {
       return { error: "Alguna de las facturas seleccionadas ya no existe, no está timbrada, o tiene una cancelación." };
     }
-    const lista: IngresoParaPago[] = ingresos.map((i) => ({
+    const lista: IngresoParaPago[] = ingresos.map(({ total, pagadoPrevio, acreditado, ...i }) => ({
       ...i,
       idEmpresaEmisora: i.idEmpresaEmisora as number,
       idContactoFacturacion: i.idContactoFacturacion as number,
       idMoneda: i.idMoneda,
       idMetodo: i.idMetodo,
-      total: Number(i.total ?? 0),
-      pagadoPrevio: Number(i.pagadoPrevio ?? 0),
+      saldo: calcularSaldo(Number(total ?? 0), Number(pagadoPrevio ?? 0), Number(acreditado)),
     }));
 
     const emisora = lista[0].idEmpresaEmisora;
@@ -258,7 +270,7 @@ export async function crearBorradorPago(
 
     for (const doc of documentos) {
       const ingreso = lista.find((i) => i.id === doc.idFactura)!;
-      const saldo = Math.round((ingreso.total - ingreso.pagadoPrevio) * 100) / 100;
+      const { saldo } = ingreso;
       if (doc.importePagado <= 0) return { error: "El importe pagado de cada factura debe ser mayor a cero." };
       if (doc.importePagado > saldo + 0.009) {
         return {
@@ -319,7 +331,7 @@ export async function crearBorradorPago(
 
     for (const doc of documentos) {
       const ingreso = lista.find((i) => i.id === doc.idFactura)!;
-      const saldoAnterior = Math.round((ingreso.total - ingreso.pagadoPrevio) * 100) / 100;
+      const saldoAnterior = ingreso.saldo;
       const insoluto = Math.round((saldoAnterior - doc.importePagado) * 100) / 100;
       const parcialidad = ingreso.parcialidadesPrevias + 1;
       await tx.insert(documentoRelacionado).values({

@@ -60,6 +60,9 @@ export type SucursalMutationResult =
   | { ok: true; id?: number }
   | { ok: false; error: string };
 
+/** Cuenta para recibir transferencias. Ambos campos van juntos: o están los dos, o ninguno. */
+export type DatosCobro = { banco: string; clabe: string };
+
 export type LogoDetalle = { tieneLogo: boolean; nombre: string | null };
 
 export type LogoMutationResult = { ok: true } | { ok: false; error: string };

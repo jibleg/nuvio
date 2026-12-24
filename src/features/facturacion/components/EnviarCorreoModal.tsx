@@ -12,7 +12,7 @@ const inputClass =
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Un `input` de correos separados por coma no valida cada uno por su cuenta — se hace a mano para poder habilitar/deshabilitar "Enviar" con precisión. */
-function parsearCorreos(valor: string): { partes: string[]; validos: string[]; hayInvalidos: boolean } {
+export function parsearCorreos(valor: string): { partes: string[]; validos: string[]; hayInvalidos: boolean } {
   const partes = valor
     .split(",")
     .map((c) => c.trim())

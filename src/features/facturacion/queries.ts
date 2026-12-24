@@ -21,11 +21,13 @@ import {
   getSaldoPendiente,
   listFacturasPorPagar,
   listPagos,
+  listSaldosPpd,
   listPagosDeFactura,
   listPagosTimbradosEnRango,
 } from "./repositories/pagos-repository";
 import type { EmisorListItem } from "./repositories/emisor-repository";
 import type {
+  FacturaConsultaItem,
   FacturaDetalle,
   FacturaListItem,
   FacturaPorPagar,
@@ -37,6 +39,13 @@ import type {
 
 export function getFacturasList(idCliente: number): Promise<FacturaListItem[]> {
   return listFacturas(idCliente);
+}
+
+/** Facturas con su saldo por cobrar, para Consultas. */
+export async function getFacturasConsulta(idCliente: number): Promise<FacturaConsultaItem[]> {
+  const [facturas, saldos] = await Promise.all([listFacturas(idCliente), listSaldosPpd(idCliente)]);
+  const porId = new Map(saldos.map((s) => [s.id, { saldo: s.saldo, idContacto: s.idContactoFacturacion }]));
+  return facturas.map((f) => ({ ...f, cobranza: porId.get(f.id) ?? null }));
 }
 
 export function getFacturaById(id: number, idCliente: number): Promise<FacturaDetalle | null> {

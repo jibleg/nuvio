@@ -45,6 +45,23 @@ export type FacturaListItem = {
   fechaTimbrado: string | null;
 };
 
+/** Fila de Consultas: además del comprobante, lo que falta por cobrar de él. */
+export type FacturaConsultaItem = FacturaListItem & {
+  /**
+   * Lo pendiente de una factura a crédito (PPD) vigente; `saldo: 0` = pagada.
+   * `null` si no se le lleva saldo: contado (PUE), borrador, cancelada o con
+   * una cancelación solicitada.
+   */
+  cobranza: { saldo: number; idContacto: number } | null;
+};
+
+/** Lo que el modal de recordatorio necesita mostrar antes de enviar. */
+export type DatosRecordatorio = {
+  email: string | null;
+  saldo: number | null;
+  cuenta: { banco: string; clabe: string } | null;
+};
+
 export type FacturaDetalle = FacturaListItem & {
   idEmpresaEmisora: number;
   idContactoFacturacion: number;

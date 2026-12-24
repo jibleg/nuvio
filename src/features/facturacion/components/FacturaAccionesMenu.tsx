@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileCode2, FileDown, Mail, MoreVertical, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Banknote, BellRing, FileCode2, FileDown, Mail, MoreVertical, RefreshCw } from "lucide-react";
 import { ROUTES } from "@/config/routes";
-import type { FacturaListItem } from "../types";
+import type { FacturaConsultaItem, FacturaListItem } from "../types";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
+import { RecordatorioPagoModal } from "./RecordatorioPagoModal";
 import { RecurrirFacturaModal } from "./RecurrirFacturaModal";
 
 const MENU_WIDTH_PX = 208; // w-52
-const MENU_HEIGHT_ESTIMATE_PX = 200;
+const MENU_HEIGHT_ESTIMATE_PX = 280;
 
 /**
  * Descargar XML, enviar por correo y recurrir requieren la factura ya
@@ -27,16 +29,20 @@ export function FacturaAccionesMenu({
   factura,
   puedeGestionar,
   conRecurrir = true,
+  cobranza = null,
 }: {
   factura: FacturaListItem;
   puedeGestionar: boolean;
   /** `false` deja el menú en correo y descargas (p. ej. en "Timbradas recientemente"). */
   conRecurrir?: boolean;
+  /** Con saldo pendiente agrega "Registrar pago" y "Enviar recordatorio". */
+  cobranza?: FacturaConsultaItem["cobranza"];
 }) {
   const [open, setOpen] = useState(false);
   const [posicion, setPosicion] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   const [mounted, setMounted] = useState(false);
   const [correoAbierto, setCorreoAbierto] = useState(false);
+  const [recordatorioAbierto, setRecordatorioAbierto] = useState(false);
   const [recurrirAbierto, setRecurrirAbierto] = useState(false);
   const disparadorRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -87,6 +93,7 @@ export function FacturaAccionesMenu({
   const puedeXmlCorreo = factura.estado !== "borrador";
   const puedeRecurrir = conRecurrir && puedeGestionar && factura.estado === "timbrada";
   const puedeCorreo = puedeGestionar && puedeXmlCorreo;
+  const porCobrar = puedeGestionar && cobranza !== null && cobranza.saldo > 0 ? cobranza : null;
 
   return (
     <div className="relative inline-block text-left">
@@ -112,6 +119,31 @@ export function FacturaAccionesMenu({
             style={{ position: "fixed", left: posicion.left, top: posicion.top, bottom: posicion.bottom }}
             className="z-[110] w-52 overflow-hidden rounded-xl border border-line bg-surface shadow-glow"
           >
+            {porCobrar && (
+              <div className="border-b border-line">
+                <Link
+                  href={`${ROUTES.facturacion}/pagos/nuevo?contacto=${porCobrar.idContacto}&factura=${factura.id}`}
+                  role="menuitem"
+                  onClick={() => setOpen(false)}
+                  className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
+                >
+                  <Banknote className="h-4 w-4 text-muted" />
+                  Registrar pago
+                </Link>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    setRecordatorioAbierto(true);
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3.5 py-2.5 text-left text-sm font-medium text-ink transition-colors hover:bg-cloud"
+                >
+                  <BellRing className="h-4 w-4 text-muted" />
+                  Enviar recordatorio
+                </button>
+              </div>
+            )}
             {puedeCorreo && (
               <button
                 type="button"
@@ -172,6 +204,13 @@ export function FacturaAccionesMenu({
         )}
 
       <EnviarCorreoModal open={correoAbierto} idFactura={factura.id} onClose={() => setCorreoAbierto(false)} />
+      {porCobrar && (
+        <RecordatorioPagoModal
+          open={recordatorioAbierto}
+          idFactura={factura.id}
+          onClose={() => setRecordatorioAbierto(false)}
+        />
+      )}
       <RecurrirFacturaModal open={recurrirAbierto} idFactura={factura.id} onClose={() => setRecurrirAbierto(false)} />
     </div>
   );

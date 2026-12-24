@@ -73,6 +73,9 @@ export const empresas = corporativo.table("empresas", {
    * sigue decidiendo solo Nuvio, ver `@/lib/finkok/credenciales`).
    */
   ambienteTimbrado: varchar("ambiente_timbrado", { length: 10 }).notNull().default("sandbox"),
+  /** Cuenta donde esta empresa recibe transferencias; se muestra en los recordatorios de pago. */
+  cobroBanco: varchar("cobro_banco", { length: 60 }),
+  cobroClabe: varchar("cobro_clabe", { length: 18 }),
 });
 
 /** Folio consecutivo por empresa (contador transaccional, ver `empresa-folios-repository.ts`). */

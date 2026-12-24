@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { esClabeValida } from "./clabe";
 
 const optionalText = z
   .string()
@@ -84,3 +85,13 @@ export type SucursalFormInput = z.input<typeof sucursalFormSchema>;
 
 export const updateSucursalSchema = sucursalFormSchema.and(z.object({ activo: z.boolean() }));
 export type UpdateSucursalInput = z.input<typeof updateSucursalSchema>;
+
+/** Banco y CLABE vacíos = quitar la cuenta; si se captura uno, se exige el otro. */
+export const datosCobroSchema = z
+  .object({
+    banco: z.string().trim().max(60, "Máximo 60 caracteres"),
+    clabe: z.string().transform((v) => v.replace(/\s/g, "")),
+  })
+  .refine((d) => (d.banco === "") === (d.clabe === ""), "Captura el banco y la CLABE, o deja ambos vacíos.")
+  .refine((d) => d.clabe === "" || esClabeValida(d.clabe), "La CLABE no es válida. Revisa los 18 dígitos.");
+export type DatosCobroInput = z.input<typeof datosCobroSchema>;

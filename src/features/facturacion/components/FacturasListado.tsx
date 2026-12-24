@@ -6,6 +6,7 @@ import {
   Ban,
   CheckCircle2,
   FileText,
+  HandCoins,
   Layers,
   Pencil,
   Search,
@@ -20,7 +21,7 @@ import { Paginacion } from "@/components/ui/Paginacion";
 import { StatTile } from "@/components/ui/StatTile";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { usePaginacion } from "@/hooks/usePaginacion";
-import type { FacturaListItem } from "../types";
+import type { FacturaConsultaItem } from "../types";
 import { FacturaAccionesMenu } from "./FacturaAccionesMenu";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
@@ -37,25 +38,29 @@ function formatoFechaTimbrado(fechaTimbrado: string): string {
   return `${dia}/${mes}/${anio}, ${hora?.slice(0, 5) ?? ""}`;
 }
 
-const TONE_POR_ESTADO: Record<FacturaListItem["estado"], StatusTone> = {
+const TONE_POR_ESTADO: Record<FacturaConsultaItem["estado"], StatusTone> = {
   borrador: "neutral",
   timbrada: "brand",
   cancelada: "danger",
 };
 
-const ETIQUETA_POR_ESTADO: Record<FacturaListItem["estado"], string> = {
+const ETIQUETA_POR_ESTADO: Record<FacturaConsultaItem["estado"], string> = {
   borrador: "Borrador",
   timbrada: "Timbrada",
   cancelada: "Cancelada",
 };
 
-const ICONO_POR_ESTADO: Record<FacturaListItem["estado"], typeof FileText> = {
+const ICONO_POR_ESTADO: Record<FacturaConsultaItem["estado"], typeof FileText> = {
   borrador: Pencil,
   timbrada: CheckCircle2,
   cancelada: Ban,
 };
 
-type Filtro = "todas" | FacturaListItem["estado"];
+type Filtro = "todas" | "por-cobrar" | FacturaConsultaItem["estado"];
+
+function tieneSaldo(f: FacturaConsultaItem): boolean {
+  return f.cobranza !== null && f.cobranza.saldo > 0;
+}
 
 /** Mismos colores que las tarjetas de resumen, para que filtro y tarjeta se lean juntos. */
 const TAMANOS_PAGINA = [10, 20, 30] as const;
@@ -64,6 +69,7 @@ const FILTROS: Omit<ButtonGroupOption<Filtro>, "count">[] = [
   { value: "todas", label: "Todas", icon: Layers, accent: "from-brand-400 to-aurora-500", tint: "text-brand-500" },
   { value: "borrador", label: "Borradores", icon: Pencil, accent: "from-sky-soft to-brand-400", tint: "text-sky-500" },
   { value: "timbrada", label: "Timbradas", icon: CheckCircle2, accent: "from-emerald-400 to-brand-500", tint: "text-emerald-500" },
+  { value: "por-cobrar", label: "Por cobrar", icon: HandCoins, accent: "from-sunrise-300 to-sunrise-500", tint: "text-sunrise-500" },
   { value: "cancelada", label: "Canceladas", icon: Ban, accent: "from-slate-400 to-slate-500", tint: "text-slate-400" },
 ];
 
@@ -72,7 +78,7 @@ export function FacturasListado({
   puedeGestionar,
   rangoInicial,
 }: {
-  facturas: FacturaListItem[];
+  facturas: FacturaConsultaItem[];
   puedeGestionar: boolean;
   /** Periodo con el que abre la consulta (`AAAA-MM-DD`); "Limpiar" en cada fecha lo quita. */
   rangoInicial: { desde: string; hasta: string };
@@ -95,6 +101,11 @@ export function FacturasListado({
     [facturas, desde, hasta],
   );
 
+  // Lo que se debe no caduca con el periodo: una factura de hace tres meses sin
+  // pagar es justo la que hay que cobrar, y el mes en curso la escondería.
+  const porCobrar = useMemo(() => facturas.filter(tieneSaldo), [facturas]);
+  const totalPorCobrar = porCobrar.reduce((acc, f) => acc + (f.cobranza?.saldo ?? 0), 0);
+
   const resumen = useMemo(() => {
     const timbradas = enPeriodo.filter((f) => f.estado === "timbrada");
     const facturado = timbradas.reduce((acc, f) => acc + (f.total ? Number(f.total) : 0), 0);
@@ -110,13 +121,14 @@ export function FacturasListado({
     todas: enPeriodo.length,
     borrador: resumen.borradores,
     timbrada: resumen.timbradas,
+    "por-cobrar": porCobrar.length,
     cancelada: resumen.canceladas,
   };
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    return enPeriodo.filter((f) => {
-      if (filtro !== "todas" && f.estado !== filtro) return false;
+    return (filtro === "por-cobrar" ? porCobrar : enPeriodo).filter((f) => {
+      if (filtro !== "todas" && filtro !== "por-cobrar" && f.estado !== filtro) return false;
       if (!q) return true;
       return (
         f.receptorNombre?.toLowerCase().includes(q) ||
@@ -124,10 +136,10 @@ export function FacturasListado({
         f.folioFiscal?.toLowerCase().includes(q)
       );
     });
-  }, [enPeriodo, busqueda, filtro]);
+  }, [enPeriodo, porCobrar, busqueda, filtro]);
   const paginacion = usePaginacion(filtradas, TAMANOS_PAGINA);
 
-  const columns: DataTableColumn<FacturaListItem>[] = [
+  const columns: DataTableColumn<FacturaConsultaItem>[] = [
     {
       key: "factura",
       header: "Factura",
@@ -170,6 +182,28 @@ export function FacturasListado({
       ),
     },
     {
+      key: "saldo",
+      header: "Saldo",
+      align: "right",
+      render: (f) => {
+        if (!f.cobranza) return <span className="text-muted">—</span>;
+        if (!tieneSaldo(f)) return <span className="text-xs font-semibold text-emerald-600">Pagada</span>;
+        return (
+          <div>
+            <p className="font-medium text-ink">{formatoMoneda.format(f.cobranza.saldo)}</p>
+            {puedeGestionar && (
+              <Link
+                href={`${ROUTES.facturacion}/pagos/nuevo?contacto=${f.cobranza.idContacto}&factura=${f.id}`}
+                className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
+              >
+                Abonar
+              </Link>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       key: "estado",
       header: "Estado",
       render: (f) => {
@@ -185,7 +219,7 @@ export function FacturasListado({
       key: "acciones",
       header: "",
       align: "right",
-      render: (f) => <FacturaAccionesMenu factura={f} puedeGestionar={puedeGestionar} />,
+      render: (f) => <FacturaAccionesMenu factura={f} puedeGestionar={puedeGestionar} cobranza={f.cobranza} />,
     },
   ];
 
@@ -240,6 +274,13 @@ export function FacturasListado({
           />
         </div>
       </div>
+
+      {filtro === "por-cobrar" && (
+        <p className="text-sm text-ink-soft">
+          Total por cobrar: <strong className="text-ink">{formatoMoneda.format(totalPorCobrar)}</strong>. Incluye todas
+          las facturas a crédito con saldo, sin importar el periodo elegido.
+        </p>
+      )}
 
       <DataTable
         columns={columns}

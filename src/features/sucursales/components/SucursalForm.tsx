@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { AlertCircle, ImageIcon, KeyRound, Landmark, Loader2, MapPin, Save } from "lucide-react";
+import { AlertCircle, Banknote, ImageIcon, KeyRound, Landmark, Loader2, MapPin, Save } from "lucide-react";
 import { createSucursalAction, listRegimenesFiscalesAction, updateSucursalAction } from "../actions";
 import type { SucursalDetalle } from "../types";
 import { CsdUploader } from "@/features/csd";
 import { AmbienteFacturacionToggle } from "./AmbienteFacturacionToggle";
+import { DatosCobroForm } from "./DatosCobroForm";
 import { LogoUploader } from "./LogoUploader";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import type { CatalogoItem } from "@/lib/cfdi/catalogos";
@@ -72,8 +73,14 @@ type FormValues = z.infer<ReturnType<typeof buildClientSchema>>;
 const TAB_FISCAL = "fiscal" as const;
 const TAB_CERTIFICADO = "certificado" as const;
 const TAB_LOGO = "logo" as const;
+const TAB_COBRO = "cobro" as const;
 const TAB_DIRECCION = "direccion" as const;
-type TabId = typeof TAB_FISCAL | typeof TAB_CERTIFICADO | typeof TAB_LOGO | typeof TAB_DIRECCION;
+type TabId =
+  | typeof TAB_FISCAL
+  | typeof TAB_CERTIFICADO
+  | typeof TAB_LOGO
+  | typeof TAB_COBRO
+  | typeof TAB_DIRECCION;
 
 export function SucursalForm({
   mode,
@@ -148,6 +155,7 @@ export function SucursalForm({
           ? [
               { id: TAB_CERTIFICADO, label: "Certificado", icon: KeyRound },
               { id: TAB_LOGO, label: "Logo", icon: ImageIcon },
+              { id: TAB_COBRO, label: "Cobro", icon: Banknote },
             ]
           : []),
         { id: TAB_DIRECCION, label: "Dirección", icon: MapPin },
@@ -359,6 +367,8 @@ export function SucursalForm({
         )}
 
         {activeTab === TAB_LOGO && gestionEmpresaDisponible && initial && <LogoUploader idEmpresa={initial.id} />}
+
+        {activeTab === TAB_COBRO && gestionEmpresaDisponible && initial && <DatosCobroForm idEmpresa={initial.id} />}
 
         {activeTab === TAB_DIRECCION && (
           <div className="rounded-2xl border border-line bg-surface p-5 shadow-soft">

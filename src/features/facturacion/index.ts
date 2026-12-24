@@ -5,7 +5,7 @@
  * (`@/features/contactos-facturacion`). Mutaciones protegidas por el permiso
  * `facturas.write`; lectura por `facturas.consulta`.
  */
-export { getFacturasList, getFacturaById } from "./queries";
+export { getFacturasConsulta, getFacturasList, getFacturaById } from "./queries";
 export { FacturasListado } from "./components/FacturasListado";
 export { FacturaForm } from "./components/FacturaForm";
 export { FacturaDetalleView } from "./components/FacturaDetalleView";

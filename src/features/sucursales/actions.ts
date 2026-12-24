@@ -4,12 +4,19 @@ import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/config/routes";
 import { requirePermission } from "@/features/auth";
 import { listRegimenesFiscales, type CatalogoItem } from "@/lib/cfdi/catalogos";
-import { sucursalFormSchema, updateSucursalSchema, type SucursalFormInput, type UpdateSucursalInput } from "./schemas";
-import { getSucursalById } from "./queries";
+import {
+  datosCobroSchema,
+  sucursalFormSchema,
+  updateSucursalSchema,
+  type DatosCobroInput,
+  type SucursalFormInput,
+  type UpdateSucursalInput,
+} from "./schemas";
+import { getDatosCobroEmpresa, getSucursalById } from "./queries";
 import { createSucursalUseCase } from "./use-cases/create-sucursal";
 import { updateSucursalUseCase } from "./use-cases/update-sucursal";
-import { getLogoMeta, setActivo, setAmbienteTimbrado, setLogo } from "./repositories/sucursales-repository";
-import type { AmbienteFacturacion, LogoDetalle, LogoMutationResult, SucursalDetalle } from "./types";
+import { getLogoMeta, setActivo, setAmbienteTimbrado, setDatosCobro, setLogo } from "./repositories/sucursales-repository";
+import type { AmbienteFacturacion, DatosCobro, LogoDetalle, LogoMutationResult, SucursalDetalle } from "./types";
 import { validarLogo } from "./logo-reglas";
 
 const VIEW = "empresas.acceso";
@@ -89,6 +96,23 @@ export async function setSucursalAmbienteFacturacionAction(
 
   await setAmbienteTimbrado(id, session.cliente.id, ambiente);
   revalidatePath(ROUTES.sucursales);
+}
+
+export async function getDatosCobroAction(idEmpresa: number): Promise<DatosCobro | null> {
+  const session = await requirePermission(VIEW);
+  return getDatosCobroEmpresa(idEmpresa, session.cliente.id);
+}
+
+export async function guardarDatosCobroAction(
+  idEmpresa: number,
+  input: DatosCobroInput,
+): Promise<SucursalActionResult | void> {
+  const session = await requirePermission(MANAGE);
+
+  const parsed = datosCobroSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Revisa los datos bancarios." };
+
+  await setDatosCobro(idEmpresa, session.cliente.id, parsed.data.clabe === "" ? null : parsed.data);
 }
 
 export async function getLogoDetalleAction(idEmpresa: number): Promise<LogoDetalle | null> {

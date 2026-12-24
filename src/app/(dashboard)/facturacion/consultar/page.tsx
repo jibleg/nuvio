@@ -1,5 +1,5 @@
 import { requirePermission } from "@/features/auth";
-import { FacturasListado, getFacturasList } from "@/features/facturacion";
+import { FacturasListado, getFacturasConsulta } from "@/features/facturacion";
 import { hoyMexico } from "@/lib/cfdi/fecha";
 
 export const metadata = { title: "Consultar facturas" };
@@ -7,7 +7,7 @@ export const metadata = { title: "Consultar facturas" };
 export default async function ConsultarFacturasPage() {
   const session = await requirePermission("facturas.consulta");
   const puedeGestionar = session.permisos.includes("facturas.write");
-  const facturas = await getFacturasList(session.cliente.id);
+  const facturas = await getFacturasConsulta(session.cliente.id);
   // El periodo por defecto es el mes en curso; se calcula aquí (hora de México)
   // y no en el navegador, para que servidor y cliente pinten lo mismo.
   const hoy = hoyMexico();

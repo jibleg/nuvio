@@ -5,6 +5,7 @@ import { ROUTES } from "@/config/routes";
 import { requirePermission } from "@/features/auth";
 import { getContactosList } from "@/features/contactos-facturacion";
 import type { ContactoListItem } from "@/features/contactos-facturacion";
+import { getDatosCobroEmpresa } from "@/features/sucursales/queries";
 import { buscarProductosCatalogo, type ProductoBusquedaItem } from "@/features/productos-facturacion";
 import {
   buscarClaveProdServ,
@@ -30,6 +31,7 @@ import { cancelarPagoUseCase } from "./use-cases/cancelar-pago";
 import { crearBorradorUseCase } from "./use-cases/crear-borrador";
 import { crearBorradorPagoUseCase } from "./use-cases/crear-borrador-pago";
 import { enviarFacturaCorreoUseCase } from "./use-cases/enviar-factura-correo";
+import { enviarRecordatorioPagoUseCase } from "./use-cases/enviar-recordatorio-pago";
 import { recurrirFacturaUseCase } from "./use-cases/recurrir-factura";
 import { refacturarUseCase } from "./use-cases/refacturar";
 import { verificarEstatusCancelacionUseCase } from "./use-cases/verificar-estatus-cancelacion";
@@ -40,6 +42,7 @@ import type {
   CancelarResult,
   CrearBorradorPagoResult,
   DatosPago,
+  DatosRecordatorio,
   DocumentoAPagar,
   FacturaDetalle,
   FacturaMutationResult,
@@ -189,6 +192,28 @@ export async function getEmailReceptorAction(idFactura: number): Promise<string 
 export async function enviarFacturaCorreoAction(id: number, correos: string[]): Promise<EnviarCorreoResult> {
   const session = await requirePermission(MANAGE);
   return enviarFacturaCorreoUseCase(id, session.cliente.id, session.cliente.slug, correos);
+}
+
+/** `null` si la factura no existe. Alimenta el modal de recordatorio (correo, saldo y cuenta que verá el cliente). */
+export async function getDatosRecordatorioAction(idFactura: number): Promise<DatosRecordatorio | null> {
+  const session = await requirePermission(MANAGE);
+  const factura = await getFacturaById(idFactura, session.cliente.id);
+  if (!factura) return null;
+  const [email, saldo, cuenta] = await Promise.all([
+    getEmailReceptorActual(idFactura, session.cliente.id),
+    getSaldoPendienteFactura(idFactura, session.cliente.id),
+    getDatosCobroEmpresa(factura.idEmpresaEmisora, session.cliente.id),
+  ]);
+  return { email, saldo, cuenta };
+}
+
+export async function enviarRecordatorioPagoAction(
+  id: number,
+  correos: string[],
+  mensaje: string,
+): Promise<EnviarCorreoResult> {
+  const session = await requirePermission(MANAGE);
+  return enviarRecordatorioPagoUseCase(id, session.cliente.id, session.cliente.slug, correos, mensaje);
 }
 
 export async function getSaldoPendienteAction(idFactura: number): Promise<number | null> {

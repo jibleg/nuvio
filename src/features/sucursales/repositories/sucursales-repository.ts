@@ -2,7 +2,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { empresas } from "@/lib/db/schema";
-import type { AmbienteFacturacion, SucursalDetalle, SucursalFormData, SucursalListItem, UpdateSucursalData } from "../types";
+import type { AmbienteFacturacion, DatosCobro, SucursalDetalle, SucursalFormData, SucursalListItem, UpdateSucursalData } from "../types";
 
 const listColumns = {
   id: empresas.id,
@@ -259,5 +259,23 @@ export async function setLogo(
   await db
     .update(empresas)
     .set({ logo: logo.data, logoMime: logo.mimeType, logoNombre: logo.nombre })
+    .where(and(eq(empresas.id, id), eq(empresas.idCliente, idCliente), esEmpresaPropia));
+}
+
+/** Cuenta para recibir transferencias de esta empresa; `null` si no la ha capturado. */
+export async function getDatosCobro(id: number, idCliente: number): Promise<DatosCobro | null> {
+  const [row] = await db
+    .select({ banco: empresas.cobroBanco, clabe: empresas.cobroClabe })
+    .from(empresas)
+    .where(and(eq(empresas.id, id), eq(empresas.idCliente, idCliente), esEmpresaPropia))
+    .limit(1);
+  if (!row?.banco || !row.clabe) return null;
+  return { banco: row.banco, clabe: row.clabe };
+}
+
+export async function setDatosCobro(id: number, idCliente: number, datos: DatosCobro | null): Promise<void> {
+  await db
+    .update(empresas)
+    .set({ cobroBanco: datos?.banco ?? null, cobroClabe: datos?.clabe ?? null })
     .where(and(eq(empresas.id, id), eq(empresas.idCliente, idCliente), esEmpresaPropia));
 }

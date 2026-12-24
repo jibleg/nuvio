@@ -25,14 +25,12 @@ const sectionHeader = "flex items-center gap-2";
 
 const formatoMoneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" });
 
-function hoy(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export function PagoForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const contactoInicial = searchParams.get("contacto");
+  /** Al llegar desde "Abonar", solo esa factura se prellena; las demás del cliente quedan en blanco. */
+  const facturaInicial = Number(searchParams.get("factura")) || null;
 
   const [clientes, setClientes] = useState<ContactoListItem[]>([]);
   const [formasPago, setFormasPago] = useState<CatalogoItem[]>([]);
@@ -41,7 +39,7 @@ export function PagoForm() {
   const [cargandoFacturas, setCargandoFacturas] = useState(false);
 
   const [idFormaPago, setIdFormaPago] = useState("");
-  const [fechaPago, setFechaPago] = useState(hoy());
+  const [fechaPago, setFechaPago] = useState(todayISO());
   const [numeroOperacion, setNumeroOperacion] = useState("");
   const [importes, setImportes] = useState<Record<number, string>>({});
 
@@ -61,10 +59,15 @@ export function PagoForm() {
     setCargandoFacturas(true);
     listFacturasPorPagarAction(Number(idContacto)).then((lista) => {
       setFacturas(lista);
-      setImportes(Object.fromEntries(lista.map((f) => [f.id, f.saldo.toFixed(2)])));
+      // Si esa factura ya no admite pagos no estará en la lista: se deja todo en
+      // blanco, nunca se prellenan las otras en su lugar.
+      const soloUna = facturaInicial !== null && idContacto === contactoInicial;
+      setImportes(
+        Object.fromEntries(lista.map((f) => [f.id, !soloUna || f.id === facturaInicial ? f.saldo.toFixed(2) : ""])),
+      );
       setCargandoFacturas(false);
     });
-  }, [idContacto]);
+  }, [idContacto, contactoInicial, facturaInicial]);
 
   const total = useMemo(
     () => Object.values(importes).reduce((t, v) => t + (Number(v) || 0), 0),
@@ -78,11 +81,12 @@ export function PagoForm() {
     if (!fechaPago) return "Indica la fecha del pago.";
     for (const f of facturas) {
       const abono = Number(importes[f.id]) || 0;
-      if (abono <= 0) return `El abono de la factura ${f.serie ?? ""}${f.folio ?? ""} debe ser mayor a cero.`;
+      if (abono < 0) return `El abono de la factura ${f.serie ?? ""}${f.folio ?? ""} no puede ser negativo.`;
       if (abono > f.saldo + 0.009) {
         return `El abono de la factura ${f.serie ?? ""}${f.folio ?? ""} excede su saldo (${formatoMoneda.format(f.saldo)}).`;
       }
     }
+    if (total <= 0) return "Captura el abono de al menos una factura.";
     return null;
   }
 
@@ -94,7 +98,9 @@ export function PagoForm() {
     }
     setError(null);
     startTransition(async () => {
-      const documentos = facturas.map((f) => ({ idFactura: f.id, importePagado: Number(importes[f.id]) || 0 }));
+      const documentos = facturas
+        .map((f) => ({ idFactura: f.id, importePagado: Number(importes[f.id]) || 0 }))
+        .filter((d) => d.importePagado > 0);
       const result = await crearBorradorPagoAction(documentos, {
         idFormaPago: Number(idFormaPago),
         fechaPago,
@@ -186,7 +192,8 @@ export function PagoForm() {
                 </div>
               </div>
 
-              <div className="mt-4 overflow-hidden rounded-2xl border border-line">
+              <p className="mt-4 text-xs text-muted">Deja en blanco el abono de las facturas que este pago no cubre.</p>
+              <div className="mt-2 overflow-hidden rounded-2xl border border-line">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-line bg-cloud/40 text-left text-xs font-semibold uppercase tracking-wide text-muted">

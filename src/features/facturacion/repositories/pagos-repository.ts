@@ -52,15 +52,24 @@ const parcialidadesPreviasSql = sql<number>`(
        and coalesce(factura_complemento_vivo.estatus_cancelacion, '') <> 'cancelada'
   )`;
 
+/** Facturas con saldo pendiente > 0: las candidatas a recibir un pago. */
+export async function listFacturasPorPagar(
+  idCliente: number,
+  idContactoFacturacion?: number,
+): Promise<FacturaPorPagar[]> {
+  const saldos = await listSaldosPpd(idCliente, idContactoFacturacion);
+  return saldos.filter((f) => f.saldo > 0.009);
+}
+
 /**
- * Facturas de ingreso PPD timbradas y vigentes, con saldo pendiente > 0 —
- * candidatas a recibir un pago. El saldo descuenta lo ya pagado por
+ * Facturas de ingreso PPD timbradas y vigentes con su saldo, incluidas las ya
+ * pagadas (saldo 0). El saldo descuenta lo ya pagado por
  * complementos previos VIVOS (borrador o timbrados, no cancelados): un
  * borrador de pago sin timbrar ya reserva su parte, para que dos operadores
  * no paguen el mismo saldo dos veces; si el borrador se descarta
  * (`eliminarBorradorPago`), el saldo vuelve a aparecer aquí.
  */
-export async function listFacturasPorPagar(
+export async function listSaldosPpd(
   idCliente: number,
   idContactoFacturacion?: number,
 ): Promise<FacturaPorPagar[]> {
@@ -121,8 +130,7 @@ export async function listFacturasPorPagar(
         saldo,
         siguienteParcialidad: r.parcialidadesPrevias + 1,
       };
-    })
-    .filter((f) => f.saldo > 0.009);
+    });
 }
 
 /** Saldo pendiente de UNA factura de ingreso PPD (para la tarjeta de "Saldo pendiente" en su detalle). `null` si no es PPD o no está timbrada. */

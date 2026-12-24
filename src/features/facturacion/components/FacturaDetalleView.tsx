@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   Ban,
   Banknote,
+  BellRing,
   CheckCircle2,
   ChevronDown,
   Eye,
@@ -32,6 +33,7 @@ import { EliminarBorradorModal } from "./EliminarBorradorModal";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
 import { FacturaForm } from "./FacturaForm";
 import { PdfPreviewPanel, PdfToggleButton } from "./PdfViewer";
+import { RecordatorioPagoModal } from "./RecordatorioPagoModal";
 import { RecurrirFacturaModal } from "./RecurrirFacturaModal";
 import { RefacturarModal } from "./RefacturarModal";
 
@@ -81,6 +83,7 @@ export function FacturaDetalleView({
   const [cancelando, setCancelando] = useState(false);
   const [enviandoCorreo, setEnviandoCorreo] = useState(false);
   const [refacturarAbierto, setRefacturarAbierto] = useState(false);
+  const [recordatorioAbierto, setRecordatorioAbierto] = useState(false);
   const [recurrirAbierto, setRecurrirAbierto] = useState(false);
   const [verificando, setVerificando] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -265,14 +268,25 @@ export function FacturaDetalleView({
                 <p className="mt-0.5 font-display text-xl font-bold text-ink">{formatoMoneda.format(saldoPendiente)}</p>
               </div>
             </div>
-            {puedeGestionar && saldoPendiente > 0 && (
-              <Link
-                href={`${ROUTES.facturacion}/pagos/nuevo?contacto=${factura.idContactoFacturacion}`}
-                className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
-              >
-                <Banknote className="h-4 w-4" />
-                Registrar pago
-              </Link>
+            {/* Con una cancelación solicitada la factura no admite pagos (ver `crearBorradorPago`). */}
+            {puedeGestionar && saldoPendiente > 0 && !factura.estatusCancelacion && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRecordatorioAbierto(true)}
+                  className="inline-flex items-center gap-2 rounded-full border border-line px-5 py-2.5 text-sm font-semibold text-ink transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+                >
+                  <BellRing className="h-4 w-4" />
+                  Enviar recordatorio
+                </button>
+                <Link
+                  href={`${ROUTES.facturacion}/pagos/nuevo?contacto=${factura.idContactoFacturacion}&factura=${factura.id}`}
+                  className="inline-flex items-center gap-2 rounded-full bg-brand-700 px-5 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
+                >
+                  <Banknote className="h-4 w-4" />
+                  Registrar pago
+                </Link>
+              </div>
             )}
           </div>
 
@@ -322,6 +336,11 @@ export function FacturaDetalleView({
         </div>
       </Card>
 
+      <RecordatorioPagoModal
+        open={recordatorioAbierto}
+        idFactura={factura.id}
+        onClose={() => setRecordatorioAbierto(false)}
+      />
       <CancelarFacturaModal
         open={cancelando}
         idFactura={factura.id}

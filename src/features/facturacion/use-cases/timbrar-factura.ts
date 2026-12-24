@@ -8,7 +8,7 @@ import { leerLlavePrivada, sellar } from "@/lib/cfdi/sello";
 import { datosTimbre } from "@/lib/cfdi/tfd";
 import { CLAVE_MONEDA_MXN, OBJETO_IMP_NO, OBJETO_IMP_SI } from "@/lib/cfdi/types";
 import type { ComprobanteCfdi, ConceptoCfdi } from "@/lib/cfdi/types";
-import { conSello, construirXml, SELLO_VACIO } from "@/lib/cfdi/xml";
+import { conSello, construirXml, cpCfdi, SELLO_VACIO } from "@/lib/cfdi/xml";
 import { credencialesFinkok, type AmbienteTimbrado } from "@/lib/finkok/credenciales";
 import { timbrarConFinkok } from "@/lib/finkok/stamp";
 import { getEmisorDetalle } from "../repositories/emisor-repository";
@@ -144,7 +144,7 @@ export async function timbrarFacturaUseCase(
       metodoPago: claveMetodoPago,
       moneda: claveMoneda,
       tipoDeComprobante: "I",
-      lugarExpedicion: String(cpEmisor),
+      lugarExpedicion: cpCfdi(cpEmisor),
       cfdiRelacionados:
         facturaDetalle.cfdiRelacionado && facturaDetalle.tipoRelacion
           ? { tipoRelacion: facturaDetalle.tipoRelacion, uuids: [facturaDetalle.cfdiRelacionado] }
@@ -153,7 +153,7 @@ export async function timbrarFacturaUseCase(
       receptor: {
         rfc: receptor.rfc,
         nombre: receptor.razonSocial,
-        domicilioFiscalReceptor: String(cpReceptor),
+        domicilioFiscalReceptor: cpCfdi(cpReceptor),
         regimenFiscalReceptor: claveRegimenReceptor,
         usoCfdi: claveUso,
       },

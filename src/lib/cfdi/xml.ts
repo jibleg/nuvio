@@ -358,3 +358,8 @@ export function conSello(xml: string, sello: string): string {
   }
   return xml.replace(SELLO_VACIO, ` Sello="${esc(sello)}"`);
 }
+
+/** Código postal a cinco dígitos: la BD lo guarda como número y pierde el cero inicial (01000, Ciudad de México). */
+export function cpCfdi(codigoPostal: number): string {
+  return String(codigoPostal).padStart(5, "0");
+}

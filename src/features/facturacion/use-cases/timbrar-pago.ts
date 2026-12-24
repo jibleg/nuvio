@@ -5,7 +5,7 @@ import { decryptSecret } from "@/lib/crypto/secrets";
 import { ahoraCfdi, fechaCfdi } from "@/lib/cfdi/fecha";
 import { leerLlavePrivada, sellar } from "@/lib/cfdi/sello";
 import { datosTimbre } from "@/lib/cfdi/tfd";
-import { conSello, SELLO_VACIO } from "@/lib/cfdi/xml";
+import { conSello, cpCfdi, SELLO_VACIO } from "@/lib/cfdi/xml";
 import { construirXmlPago, type PagoXml } from "@/lib/cfdi/xml-pago";
 import { credencialesFinkok, type AmbienteTimbrado } from "@/lib/finkok/credenciales";
 import { timbrarConFinkok } from "@/lib/finkok/stamp";
@@ -87,12 +87,12 @@ export async function timbrarPagoUseCase(
       serie: emisor.serie ?? "",
       folio: String(folioUsado),
       fecha: fechaCfdi({ fecha, hora }),
-      lugarExpedicion: String(emisor.codigoPostal),
+      lugarExpedicion: cpCfdi(emisor.codigoPostal),
       emisor: { rfc: emisor.rfc, nombre: emisor.razonSocial, regimenFiscal: claveRegimenEmisor },
       receptor: {
         rfc: receptor.rfc,
         nombre: receptor.razonSocial,
-        domicilioFiscalReceptor: String(receptor.codigoPostal),
+        domicilioFiscalReceptor: cpCfdi(receptor.codigoPostal),
         regimenFiscalReceptor: claveRegimenReceptor,
         usoCfdi: "CP01",
       },

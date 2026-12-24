@@ -5,7 +5,7 @@ import { decryptSecret } from "@/lib/crypto/secrets";
 import { ahoraCfdi, fechaCfdi } from "@/lib/cfdi/fecha";
 import { leerLlavePrivada, sellar } from "@/lib/cfdi/sello";
 import { datosTimbre } from "@/lib/cfdi/tfd";
-import { OBJETO_IMP_NO, OBJETO_IMP_SI } from "@/lib/cfdi/types";
+import { CLAVE_MONEDA_MXN, OBJETO_IMP_NO, OBJETO_IMP_SI } from "@/lib/cfdi/types";
 import type { ComprobanteCfdi, ConceptoCfdi } from "@/lib/cfdi/types";
 import { conSello, construirXml, DEC_IMPORTE_CONCEPTO, numero, SELLO_VACIO } from "@/lib/cfdi/xml";
 import { credencialesFinkok, type AmbienteTimbrado } from "@/lib/finkok/credenciales";
@@ -19,6 +19,7 @@ import {
 } from "../repositories/facturas-repository";
 import { siguienteFolio } from "../repositories/folios-repository";
 import type { TimbrarResult } from "../types";
+import { ERROR_SOLO_MXN } from "./validar-moneda";
 
 /** Único impuesto soportado en el MVP: IVA trasladado a tasa 16%. */
 const CLAVE_IMPUESTO_IVA = "002";
@@ -104,6 +105,8 @@ export async function timbrarFacturaUseCase(
       puedeReintentar: false,
     };
   }
+
+  if (claveMoneda !== CLAVE_MONEDA_MXN) return { ok: false, error: ERROR_SOLO_MXN, puedeReintentar: false };
 
   const conceptosCfdi: ConceptoCfdi[] = facturaDetalle.conceptos.map((c) => ({
     claveProdServ: c.claveProdServ,

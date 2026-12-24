@@ -12,6 +12,9 @@ import { listFacturasPorPagar } from "./pagos-repository";
 
 const DIA_MS = 86_400_000;
 
+/** Excluye solo las canceladas; `is distinct from` conserva las vigentes, que traen el estatus en NULL. */
+const noCancelada = sql`${factura.estatusCancelacion} is distinct from 'cancelada'`;
+
 function fechaISO(offsetDias: number): string {
   return new Date(Date.now() - offsetDias * DIA_MS).toISOString().slice(0, 10);
 }
@@ -68,6 +71,7 @@ export async function getFacturadoPorDia(idCliente: number, dias = 30): Promise<
         eq(empresas.idCliente, idCliente),
         eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
         eq(factura.tipoFactura, 1),
+        noCancelada,
         gte(factura.fechaTimbrado, desde),
       ),
     )
@@ -100,6 +104,7 @@ export async function getTopClientes(idCliente: number, limite = 5, dias = 30): 
         eq(empresas.idCliente, idCliente),
         eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
         eq(factura.tipoFactura, 1),
+        noCancelada,
         gte(factura.fechaTimbrado, desde),
         isNotNull(factura.idContactoFacturacion),
       ),

@@ -29,6 +29,8 @@ export const FACTOR_CUOTA = "Cuota";
 export const FACTOR_EXENTO = "Exento";
 /** Solo facturamos en pesos, así que el tipo de cambio es siempre 1. */
 export const TIPO_CAMBIO_MXN = "1";
+/** Única moneda que se puede facturar mientras no se capture el tipo de cambio. */
+export const CLAVE_MONEDA_MXN = "MXN";
 
 /** El traslado de IVA de un concepto. Un concepto exento no lleva tasa ni importe. */
 export interface TrasladoCfdi {

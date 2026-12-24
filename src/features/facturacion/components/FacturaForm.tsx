@@ -147,7 +147,10 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
     if (!idUso) return "Selecciona el uso de CFDI.";
     if (!idFormaPago) return "Selecciona la forma de pago.";
     if (!idMetodo) return "Selecciona el método de pago.";
-    if (!idMoneda) return "Selecciona la moneda.";
+    // Un borrador guardado en otra moneda no se convierte solo: el usuario debe elegir MXN y revisar precios.
+    if (!catalogos?.monedas.some((m) => String(m.id) === idMoneda)) {
+      return "Selecciona la moneda MXN y revisa que los precios estén en pesos.";
+    }
     if (conceptos.length === 0) return "Agrega al menos un concepto.";
     return null;
   }

@@ -17,6 +17,7 @@ import {
   type CatalogoItem,
   type MetodoPagoItem,
 } from "@/lib/cfdi/catalogos";
+import { CLAVE_MONEDA_MXN } from "@/lib/cfdi/types";
 import type { CodigoMotivo } from "@/lib/finkok/cancel-soap";
 import type { EnviarCorreoResult } from "@/lib/email/sparkpost";
 import { borradorFormSchema, type BorradorFormInput } from "./schemas";
@@ -90,7 +91,8 @@ export async function listCatalogosFacturaAction(): Promise<CatalogosFactura> {
     listMetodosPago(),
     listMonedas(),
   ]);
-  return { usos, formasPago, metodosPago, monedas };
+  // Solo MXN: el XML aún no soporta tipo de cambio (ver `use-cases/validar-moneda.ts`).
+  return { usos, formasPago, metodosPago, monedas: monedas.filter((m) => m.clave === CLAVE_MONEDA_MXN) };
 }
 
 export async function buscarClaveProdServAction(query: string): Promise<CatalogoItem[]> {

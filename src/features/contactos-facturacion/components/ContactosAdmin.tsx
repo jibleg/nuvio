@@ -2,11 +2,13 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus, Truck, Users } from "lucide-react";
+import { FileSpreadsheet, Loader2, Pencil, Plus, Truck, Users } from "lucide-react";
+import { ImportarExcelModal } from "@/components/ui/ImportarExcelModal";
 import { Modal } from "@/components/ui/Modal";
 import { CELDA_ACCIONES_FIJA_CLASS, TABLA_CONTENEDOR_CLASS } from "@/components/ui/tabla";
 import { ContactoForm } from "./ContactoForm";
-import { getContactoDetalleAction } from "../actions";
+import { getContactoDetalleAction, importarContactosAction } from "../actions";
+import { COLUMNAS_CONTACTOS } from "../importacion-columnas";
 import type { ContactoDetalle, ContactoListItem, TipoContacto } from "../types";
 
 export function ContactosAdmin({
@@ -18,6 +20,7 @@ export function ContactosAdmin({
 }) {
   const router = useRouter();
   const [filtro, setFiltro] = useState<"todos" | TipoContacto>("todos");
+  const [importando, setImportando] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [modo, setModo] = useState<"create" | "edit">("create");
   const [tipoNuevo, setTipoNuevo] = useState<TipoContacto>("cliente");
@@ -74,7 +77,15 @@ export function ContactosAdmin({
           ))}
         </div>
         {puedeGestionar && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setImportando(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Importar Excel
+            </button>
             <button
               type="button"
               onClick={() => abrirNuevo("cliente")}
@@ -227,6 +238,20 @@ export function ContactosAdmin({
           onCancel={() => setModalAbierto(false)}
         />
       </Modal>
+
+      {importando && (
+        <ImportarExcelModal
+          titulo="Importar clientes y proveedores"
+          plantilla="plantilla-clientes-proveedores"
+          columnas={COLUMNAS_CONTACTOS}
+          importar={importarContactosAction}
+          onClose={() => setImportando(false)}
+          onImportado={() => {
+            setImportando(false);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

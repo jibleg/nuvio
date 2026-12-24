@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { ROUTES } from "@/config/routes";
 import { requirePermission } from "@/features/auth";
 import { buscarClaveProdServ, buscarClaveUnidad, type CatalogoItem } from "@/lib/cfdi/catalogos";
+import { filasImportacionSchema, type FilaImportacion, type ImportacionResult } from "@/lib/importacion";
 import { PRODUCTOS_MANAGE, PRODUCTOS_VIEW } from "./permisos";
 import {
   productoFormSchema,
@@ -11,6 +12,7 @@ import {
   type ProductoFormInput,
   type UpdateProductoInput,
 } from "./schemas";
+import { importarProductosUseCase } from "./use-cases/importar-productos";
 import { createProductoUseCase, updateProductoUseCase } from "./use-cases/guardar-producto";
 
 export type ProductoActionResult = { error: string } | { id: number };
@@ -49,4 +51,16 @@ export async function updateProductoAction(id: number, input: UpdateProductoInpu
 
   revalidatePath(ROUTES.productosServicios);
   return { id: result.id };
+}
+
+/** Alta masiva del catálogo desde Excel. Con `confirmar: false` solo revisa el archivo, sin guardar. */
+export async function importarProductosAction(filas: FilaImportacion[], confirmar: boolean): Promise<ImportacionResult> {
+  const session = await requirePermission(PRODUCTOS_MANAGE);
+
+  const parsed = filasImportacionSchema.safeParse(filas);
+  if (!parsed.success) return { ok: false, error: "El archivo tiene demasiados registros o textos demasiado largos." };
+
+  const revision = await importarProductosUseCase(parsed.data, session.cliente.id, confirmar === true);
+  if (confirmar) revalidatePath(ROUTES.productosServicios);
+  return { ok: true, revision };
 }

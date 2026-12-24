@@ -9,6 +9,8 @@ import type {
   UpdateContactoData,
 } from "../types";
 
+const LOTE_INSERCION = 500;
+
 function toTipo(valor: number): TipoContacto {
   return valor === 2 ? "proveedor" : "cliente";
 }
@@ -99,29 +101,29 @@ export async function getContactoDetalle(
   };
 }
 
+function toValoresNuevo(idCliente: number, form: ContactoFormData) {
+  const { tipo, ...datos } = form;
+  return { idCliente, tipo: toTipoValor(tipo), ...datos, activo: 1 };
+}
+
 export async function createContacto(idCliente: number, form: ContactoFormData): Promise<number> {
   const [{ id }] = await db
     .insert(contactosFacturacion)
-    .values({
-      idCliente,
-      tipo: toTipoValor(form.tipo),
-      razonSocial: form.razonSocial,
-      rfc: form.rfc,
-      nombreComercial: form.nombreComercial,
-      calle: form.calle,
-      colonia: form.colonia,
-      ciudad: form.ciudad,
-      codigoPostal: form.codigoPostal,
-      telefono: form.telefono,
-      email: form.email,
-      idRegimen: form.idRegimen,
-      idUso: form.idUso,
-      idFormaPago: form.idFormaPago,
-      idMetodo: form.idMetodo,
-      activo: 1,
-    })
+    .values(toValoresNuevo(idCliente, form))
     .returning({ id: contactosFacturacion.id });
   return id;
+}
+
+/** Alta masiva: todo o nada. Devuelve cuántos se crearon. */
+export async function createContactos(idCliente: number, forms: ContactoFormData[]): Promise<number> {
+  await db.transaction(async (tx) => {
+    for (let i = 0; i < forms.length; i += LOTE_INSERCION) {
+      await tx
+        .insert(contactosFacturacion)
+        .values(forms.slice(i, i + LOTE_INSERCION).map((form) => toValoresNuevo(idCliente, form)));
+    }
+  });
+  return forms.length;
 }
 
 export async function updateContacto(

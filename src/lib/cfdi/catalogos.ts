@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { formaPago, metodoPago, moneda, motivoCancelacion, regimenFiscal, servicio, unidad, uso } from "@/lib/db/schema";
 
@@ -87,4 +87,23 @@ export async function buscarClaveUnidad(query: string): Promise<CatalogoItem[]> 
     .where(and(eq(unidad.activo, 1), or(ilike(unidad.descripcion, `%${q}%`), ilike(unidad.clave, `${q}%`))))
     .orderBy(asc(unidad.descripcion))
     .limit(LIMITE_BUSQUEDA);
+}
+
+/** Clave SAT → id, para resolver muchas de una vez (importación desde Excel). */
+export async function buscarServiciosPorClave(claves: string[]): Promise<Map<string, number>> {
+  const filas = await db
+    .select({ id: servicio.id, clave: servicio.clave })
+    .from(servicio)
+    .where(and(eq(servicio.activo, 1), inArray(servicio.clave, [...new Set(claves)])));
+  return new Map(filas.map((f) => [f.clave, f.id]));
+}
+
+export async function buscarUnidadesPorClave(claves: string[]): Promise<Map<string, number>> {
+  const filas = await db
+    .select({ id: unidad.id, clave: unidad.clave })
+    .from(unidad)
+    .where(and(eq(unidad.activo, 1), inArray(unidad.clave, [...new Set(claves)])))
+    // El catálogo trae H87 dos veces: al armar el mapa gana la última, la de id menor.
+    .orderBy(desc(unidad.id));
+  return new Map(filas.map((f) => [f.clave, f.id]));
 }

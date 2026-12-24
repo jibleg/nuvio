@@ -11,6 +11,7 @@ import {
   type CatalogoItem,
   type MetodoPagoItem,
 } from "@/lib/cfdi/catalogos";
+import { filasImportacionSchema, type FilaImportacion, type ImportacionResult } from "@/lib/importacion";
 import {
   contactoFormSchema,
   updateContactoSchema,
@@ -19,6 +20,7 @@ import {
 } from "./schemas";
 import { getContactoById } from "./queries";
 import { createContactoUseCase } from "./use-cases/create-contacto";
+import { importarContactosUseCase } from "./use-cases/importar-contactos";
 import { updateContactoUseCase } from "./use-cases/update-contacto";
 import { setActivo } from "./repositories/contactos-repository";
 import type { ContactoDetalle } from "./types";
@@ -96,4 +98,16 @@ export async function setContactoActivoAction(
 
   await setActivo(id, session.cliente.id, activo);
   revalidatePath(ROUTES.clientesProveedores);
+}
+
+/** Alta masiva de clientes y proveedores desde Excel. Con `confirmar: false` solo revisa el archivo, sin guardar. */
+export async function importarContactosAction(filas: FilaImportacion[], confirmar: boolean): Promise<ImportacionResult> {
+  const session = await requirePermission(MANAGE);
+
+  const parsed = filasImportacionSchema.safeParse(filas);
+  if (!parsed.success) return { ok: false, error: "El archivo tiene demasiados registros o textos demasiado largos." };
+
+  const revision = await importarContactosUseCase(parsed.data, session.cliente.id, confirmar === true);
+  if (confirmar) revalidatePath(ROUTES.clientesProveedores);
+  return { ok: true, revision };
 }

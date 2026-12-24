@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Box, Pencil, Plus, Search, Wrench } from "lucide-react";
+import { Box, FileSpreadsheet, Pencil, Plus, Search, Wrench } from "lucide-react";
+import { ImportarExcelModal } from "@/components/ui/ImportarExcelModal";
 import { Modal } from "@/components/ui/Modal";
 import { describirRetenciones, ETIQUETA_IVA } from "@/lib/cfdi/impuestos";
+import { importarProductosAction } from "../actions";
+import { COLUMNAS_PRODUCTOS } from "../importacion-columnas";
 import { ProductoForm } from "./ProductoForm";
 import type { ProductoListItem, TipoProducto } from "../types";
 
@@ -35,6 +38,7 @@ export function ProductosAdmin({
   const router = useRouter();
   const [filtro, setFiltro] = useState<"todos" | TipoProducto>("todos");
   const [busqueda, setBusqueda] = useState("");
+  const [importando, setImportando] = useState(false);
   const [modalAbierto, setModalAbierto] = useState(false);
   const [editando, setEditando] = useState<ProductoListItem | null>(null);
 
@@ -85,14 +89,24 @@ export function ProductosAdmin({
           </div>
         </div>
         {puedeGestionar && (
-          <button
-            type="button"
-            onClick={() => abrir(null)}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo producto o servicio
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setImportando(true)}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm font-semibold text-ink-soft transition-colors hover:border-brand-300 hover:text-brand-700 dark:hover:text-brand-300"
+            >
+              <FileSpreadsheet className="h-4 w-4" />
+              Importar Excel
+            </button>
+            <button
+              type="button"
+              onClick={() => abrir(null)}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white shadow-glow transition-colors hover:bg-brand-800 dark:bg-brand-600 dark:text-brand-950 dark:hover:bg-brand-500"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo producto o servicio
+            </button>
+          </div>
         )}
       </div>
 
@@ -199,6 +213,20 @@ export function ProductosAdmin({
           onCancel={() => setModalAbierto(false)}
         />
       </Modal>
+
+      {importando && (
+        <ImportarExcelModal
+          titulo="Importar productos y servicios"
+          plantilla="plantilla-productos-servicios"
+          columnas={COLUMNAS_PRODUCTOS}
+          importar={importarProductosAction}
+          onClose={() => setImportando(false)}
+          onImportado={() => {
+            setImportando(false);
+            router.refresh();
+          }}
+        />
+      )}
     </div>
   );
 }

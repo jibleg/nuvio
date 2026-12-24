@@ -11,6 +11,7 @@ import type {
 } from "../types";
 
 const LIMITE_BUSQUEDA = 20;
+const LOTE_INSERCION = 500;
 
 function toTipo(valor: number): TipoProducto {
   return valor === 2 ? "servicio" : "producto";
@@ -152,6 +153,22 @@ export async function createProducto(idCliente: number, form: ProductoFormData):
     .values({ idCliente, ...toValores(form), activo: 1 })
     .returning({ id: productos.id });
   return id;
+}
+
+/** Alta masiva: todo o nada. Un código que alguien más registró entretanto se omite. Devuelve cuántos se crearon. */
+export async function createProductos(idCliente: number, forms: ProductoFormData[]): Promise<number> {
+  return db.transaction(async (tx) => {
+    let creados = 0;
+    for (let i = 0; i < forms.length; i += LOTE_INSERCION) {
+      const filas = await tx
+        .insert(productos)
+        .values(forms.slice(i, i + LOTE_INSERCION).map((form) => ({ idCliente, ...toValores(form), activo: 1 })))
+        .onConflictDoNothing()
+        .returning({ id: productos.id });
+      creados += filas.length;
+    }
+    return creados;
+  });
 }
 
 export async function updateProducto(id: number, idCliente: number, data: UpdateProductoData): Promise<void> {

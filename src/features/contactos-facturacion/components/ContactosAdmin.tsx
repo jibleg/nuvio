@@ -215,7 +215,7 @@ export function ContactosAdmin({
         description={
           modo === "create" ? "Agrega un contacto de facturación." : editando?.razonSocial
         }
-        size="lg"
+        size="xl"
         closeOnOverlayClick={false}
       >
         <ContactoForm

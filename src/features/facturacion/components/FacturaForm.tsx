@@ -473,7 +473,7 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
         open={nuevoClienteAbierto}
         onClose={() => setNuevoClienteAbierto(false)}
         title="Nuevo cliente"
-        size="lg"
+        size="xl"
         closeOnOverlayClick={false}
         hero={
           <div className="bg-linear-to-br from-brand-600 to-brand-800 px-6 py-7">
@@ -513,7 +513,7 @@ export function FacturaForm(props: { mode: "create" } | { mode: "edit"; initial:
         onClose={() => setClienteEditando(null)}
         title="Editar cliente"
         description="Corrige los datos propios de este cliente sin salir de la factura."
-        size="lg"
+        size="xl"
         closeOnOverlayClick={false}
       >
         {clienteEditando && (

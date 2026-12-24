@@ -1,16 +1,20 @@
 import { z } from "zod";
 
-const optionalText = z
-  .string()
-  .trim()
-  .transform((v) => (v === "" ? null : v))
-  .nullable()
-  .default(null);
+/** `max` = largo de la columna en BD: sin este tope, un texto largo falla al guardar. */
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Máximo ${max} caracteres`)
+    .transform((v) => (v === "" ? null : v))
+    .nullable()
+    .default(null);
 
 const optionalEmail = z
   .string()
   .trim()
   .toLowerCase()
+  .max(200, "Máximo 200 caracteres")
   .transform((v) => (v === "" ? null : v))
   .nullable()
   .refine((v) => v === null || z.email().safeParse(v).success, "Correo inválido")
@@ -33,7 +37,7 @@ const rfcField = z
   .toUpperCase()
   .min(1, "Requerido")
   .max(13, "Máximo 13 caracteres")
-  .regex(/^[A-Z0-9]+$/, "Solo letras y números");
+  .regex(/^[A-ZÑ&0-9]+$/, "Carácter no válido");
 
 /** Selector opcional que referencia un catálogo CFDI por id (régimen, uso, forma o método de pago). */
 const optionalIdCatalogo = (mensaje: string) =>
@@ -45,14 +49,14 @@ const optionalIdCatalogo = (mensaje: string) =>
 
 export const contactoFormSchema = z.object({
   tipo: z.enum(["cliente", "proveedor"]),
-  razonSocial: z.string().trim().min(1, "Requerido"),
+  razonSocial: z.string().trim().min(1, "Requerido").max(200, "Máximo 200 caracteres"),
   rfc: rfcField,
-  nombreComercial: optionalText,
-  calle: optionalText,
-  colonia: optionalText,
-  ciudad: optionalText,
+  nombreComercial: optionalText(150),
+  calle: optionalText(250),
+  colonia: optionalText(50),
+  ciudad: optionalText(50),
   codigoPostal: optionalCodigoPostal,
-  telefono: optionalText,
+  telefono: optionalText(50),
   email: optionalEmail,
   idRegimen: optionalIdCatalogo("Selecciona un régimen"),
   idUso: optionalIdCatalogo("Selecciona un uso de CFDI"),

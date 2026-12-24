@@ -11,7 +11,7 @@ import type { ContactoDetalle, TipoContacto } from "../types";
 
 const inputClass =
   "w-full rounded-xl border border-line bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-all placeholder:text-muted focus:border-brand-400 focus:ring-4 focus:ring-brand-400/20";
-const labelClass = "mb-1.5 block text-sm font-semibold text-ink-soft";
+const labelClass = "text-sm font-semibold text-ink-soft";
 
 /**
  * Schema local para feedback inmediato en el form (strings tal como los
@@ -27,7 +27,7 @@ const clientSchema = z.object({
     .toUpperCase()
     .min(1, "Requerido")
     .max(13, "Máximo 13 caracteres")
-    .regex(/^[A-Z0-9]+$/, "Solo letras y números"),
+    .regex(/^[A-ZÑ&0-9]+$/, "Carácter no válido"),
   nombreComercial: z.string().trim(),
   calle: z.string().trim(),
   colonia: z.string().trim(),
@@ -145,7 +145,7 @@ export function ContactoForm({
   };
 
   return (
-    <form onSubmit={handleSubmit(onValid, onInvalid)} className="space-y-5" noValidate>
+    <form onSubmit={handleSubmit(onValid, onInvalid)} className="@container space-y-5" noValidate>
       <div className="flex gap-1 overflow-x-auto rounded-full border border-line bg-cloud/50 p-1">
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -168,152 +168,152 @@ export function ContactoForm({
         })}
       </div>
 
-      <div className="min-h-110 rounded-2xl border border-line bg-surface p-5 shadow-soft">
-        {activeTab === "basica" && (
-          <>
-            {!tipoBloqueado && (
-              <>
-                <span className={labelClass}>Tipo</span>
-                <div className="mb-4 inline-flex rounded-full border border-line bg-cloud/60 p-1">
-                  {(["cliente", "proveedor"] as const).map((opcion) => (
-                    <button
-                      key={opcion}
-                      type="button"
-                      onClick={() => setValue("tipo", opcion, { shouldValidate: true })}
-                      className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                        tipo === opcion
-                          ? "bg-brand-700 text-white dark:bg-brand-600 dark:text-brand-950"
-                          : "text-ink-soft hover:text-brand-600"
-                      }`}
-                    >
-                      {opcion === "cliente" ? "Cliente" : "Proveedor"}
-                    </button>
-                  ))}
+      {/*
+        Ambos paneles comparten la misma celda del grid: la altura siempre es la
+        del más alto y el modal no cambia de tamaño al alternar pestañas. El
+        inactivo queda `invisible` + `inert` (ocupa espacio, no recibe foco).
+        Las columnas dependen del ancho del formulario (container queries), no
+        de la ventana, porque se usa en modales de distinto tamaño.
+      */}
+      <div className="grid grid-cols-1 rounded-2xl border border-line bg-surface p-5 shadow-soft">
+        <div {...panelProps(activeTab === "basica")}>
+          {(!tipoBloqueado || mode === "edit") && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              {!tipoBloqueado && (
+                <div className="flex items-center gap-3">
+                  <span className={labelClass}>Tipo</span>
+                  <div className="inline-flex rounded-full border border-line bg-cloud/60 p-1">
+                    {(["cliente", "proveedor"] as const).map((opcion) => (
+                      <button
+                        key={opcion}
+                        type="button"
+                        onClick={() => setValue("tipo", opcion, { shouldValidate: true })}
+                        className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
+                          tipo === opcion
+                            ? "bg-brand-700 text-white dark:bg-brand-600 dark:text-brand-950"
+                            : "text-ink-soft hover:text-brand-600"
+                        }`}
+                      >
+                        {opcion === "cliente" ? "Cliente" : "Proveedor"}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </>
-            )}
+              )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Nombre comercial">
-                <input className={inputClass} placeholder="Opcional" {...register("nombreComercial")} />
-              </Field>
-              <Field label="Razón social" error={errors.razonSocial?.message}>
-                <input className={inputClass} {...register("razonSocial")} />
-              </Field>
-              <Field label="RFC" error={errors.rfc?.message}>
-                <input
-                  className={inputClass}
-                  maxLength={13}
-                  style={{ textTransform: "uppercase" }}
-                  {...register("rfc")}
-                />
-              </Field>
-              <Field label="Código postal" error={errors.codigoPostal?.message}>
-                <input
-                  className={inputClass}
-                  placeholder="86000"
-                  inputMode="numeric"
-                  maxLength={5}
-                  {...register("codigoPostal")}
-                />
-              </Field>
-              <Field label="Calle y número">
-                <input className={inputClass} {...register("calle")} />
-              </Field>
-              <Field label="Colonia">
-                <input className={inputClass} {...register("colonia")} />
-              </Field>
-              <Field label="Ciudad">
-                <input className={inputClass} {...register("ciudad")} />
-              </Field>
-              <Field label="Teléfono">
-                <input className={inputClass} {...register("telefono")} />
-              </Field>
-              <Field label="Correo" error={errors.email?.message}>
-                <input className={inputClass} type="email" {...register("email")} />
-              </Field>
-            </div>
-
-            {mode === "edit" && (
-              <div className="mt-4">
-                <span className={labelClass}>Estado</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={activo}
-                  onClick={() => setActivo((v) => !v)}
-                  className="flex items-center gap-3 text-sm font-medium text-ink"
-                >
-                  <span
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${activo ? "bg-brand-500" : "bg-line"}`}
+              {mode === "edit" && (
+                <div className="flex items-center gap-3">
+                  <span className={labelClass}>Estado</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={activo}
+                    onClick={() => setActivo((v) => !v)}
+                    className="flex items-center gap-3 text-sm font-medium text-ink"
                   >
                     <span
-                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${activo ? "translate-x-6" : "translate-x-1"}`}
-                    />
-                  </span>
-                  {activo ? "Activo" : "Inactivo"}
-                </button>
-              </div>
-            )}
-          </>
-        )}
-
-        {activeTab === "facturacion" && (
-          <>
-            <p className="mb-4 text-xs text-muted">
-              Se usan por defecto al elegir este {tipo === "proveedor" ? "proveedor" : "cliente"} en una factura nueva
-              — ahí siguen siendo editables, esto solo evita recapturarlos cada vez.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Régimen fiscal" error={errors.idRegimen?.message}>
-                <SearchableSelect
-                  value={idRegimenValue}
-                  onChange={(v) => setValue("idRegimen", v, { shouldValidate: true })}
-                  placeholder="Sin capturar"
-                  searchPlaceholder="Buscar régimen fiscal…"
-                  options={catalogos.regimenes.map((r) => ({ value: String(r.id), label: r.clave, sublabel: r.descripcion ?? undefined }))}
-                />
-              </Field>
-              <Field label="Uso de CFDI" error={errors.idUso?.message}>
-                <SearchableSelect
-                  value={idUsoValue}
-                  onChange={(v) => setValue("idUso", v, { shouldValidate: true })}
-                  placeholder="Sin capturar"
-                  searchPlaceholder="Buscar uso de CFDI…"
-                  options={catalogos.usos.map((u) => ({ value: String(u.id), label: u.clave, sublabel: u.descripcion ?? undefined }))}
-                />
-              </Field>
-              <Field label="Forma de pago" error={errors.idFormaPago?.message}>
-                <SearchableSelect
-                  value={idFormaPagoValue}
-                  onChange={(v) => setValue("idFormaPago", v, { shouldValidate: true })}
-                  placeholder="Sin capturar"
-                  searchPlaceholder="Buscar forma de pago…"
-                  options={catalogos.formasPago.map((f) => ({ value: String(f.id), label: f.clave, sublabel: f.descripcion ?? undefined }))}
-                />
-              </Field>
-              <Field label="Método de pago" error={errors.idMetodo?.message}>
-                <SearchableSelect
-                  value={idMetodoValue}
-                  onChange={(v) => setValue("idMetodo", v, { shouldValidate: true })}
-                  placeholder="Sin capturar"
-                  searchPlaceholder="Buscar método de pago…"
-                  options={catalogos.metodosPago.map((m) => ({ value: String(m.id), label: m.clave, sublabel: m.descripcion ?? undefined }))}
-                />
-              </Field>
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${activo ? "bg-brand-500" : "bg-line"}`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${activo ? "translate-x-6" : "translate-x-1"}`}
+                      />
+                    </span>
+                    {activo ? "Activo" : "Inactivo"}
+                  </button>
+                </div>
+              )}
             </div>
-          </>
-        )}
+          )}
+
+          <div className="grid gap-4 @lg:grid-cols-6 @2xl:grid-cols-12">
+            <Field label="Nombre comercial" className="@lg:col-span-3 @2xl:col-span-4">
+              <input className={inputClass} placeholder="Opcional" {...register("nombreComercial")} />
+            </Field>
+            <Field label="Razón social" error={errors.razonSocial?.message} className="@lg:col-span-3 @2xl:col-span-5">
+              <input className={inputClass} {...register("razonSocial")} />
+            </Field>
+            <Field label="RFC" error={errors.rfc?.message} className="@lg:col-span-2 @2xl:col-span-3">
+              <input
+                className={inputClass}
+                maxLength={13}
+                style={{ textTransform: "uppercase" }}
+                {...register("rfc")}
+              />
+            </Field>
+            <Field label="Calle y número" className="@lg:col-span-4 @2xl:col-span-5">
+              <input className={inputClass} {...register("calle")} />
+            </Field>
+            <Field label="Colonia" className="@lg:col-span-4">
+              <input className={inputClass} {...register("colonia")} />
+            </Field>
+            <Field label="Código postal" error={errors.codigoPostal?.message} className="@lg:col-span-2 @2xl:col-span-3">
+              <input
+                className={inputClass}
+                placeholder="86000"
+                inputMode="numeric"
+                maxLength={5}
+                {...register("codigoPostal")}
+              />
+            </Field>
+            <Field label="Ciudad" className="@lg:col-span-2 @2xl:col-span-4">
+              <input className={inputClass} {...register("ciudad")} />
+            </Field>
+            <Field label="Teléfono" className="@lg:col-span-2 @2xl:col-span-3">
+              <input className={inputClass} {...register("telefono")} />
+            </Field>
+            <Field label="Correo" error={errors.email?.message} className="@lg:col-span-2 @2xl:col-span-5">
+              <input className={inputClass} type="email" {...register("email")} />
+            </Field>
+          </div>
+        </div>
+
+        <div {...panelProps(activeTab === "facturacion")}>
+          <p className="mb-4 text-xs text-muted">
+            Se usan por defecto al elegir este {tipo === "proveedor" ? "proveedor" : "cliente"} en una factura nueva
+            — ahí siguen siendo editables, esto solo evita recapturarlos cada vez.
+          </p>
+          <div className="grid gap-4 @lg:grid-cols-2">
+            <Field label="Régimen fiscal" error={errors.idRegimen?.message}>
+              <SearchableSelect
+                value={idRegimenValue}
+                onChange={(v) => setValue("idRegimen", v, { shouldValidate: true })}
+                placeholder="Sin capturar"
+                searchPlaceholder="Buscar régimen fiscal…"
+                options={catalogos.regimenes.map((r) => ({ value: String(r.id), label: r.clave, sublabel: r.descripcion ?? undefined }))}
+              />
+            </Field>
+            <Field label="Uso de CFDI" error={errors.idUso?.message}>
+              <SearchableSelect
+                value={idUsoValue}
+                onChange={(v) => setValue("idUso", v, { shouldValidate: true })}
+                placeholder="Sin capturar"
+                searchPlaceholder="Buscar uso de CFDI…"
+                options={catalogos.usos.map((u) => ({ value: String(u.id), label: u.clave, sublabel: u.descripcion ?? undefined }))}
+              />
+            </Field>
+            <Field label="Forma de pago" error={errors.idFormaPago?.message}>
+              <SearchableSelect
+                value={idFormaPagoValue}
+                onChange={(v) => setValue("idFormaPago", v, { shouldValidate: true })}
+                placeholder="Sin capturar"
+                searchPlaceholder="Buscar forma de pago…"
+                options={catalogos.formasPago.map((f) => ({ value: String(f.id), label: f.clave, sublabel: f.descripcion ?? undefined }))}
+              />
+            </Field>
+            <Field label="Método de pago" error={errors.idMetodo?.message}>
+              <SearchableSelect
+                value={idMetodoValue}
+                onChange={(v) => setValue("idMetodo", v, { shouldValidate: true })}
+                placeholder="Sin capturar"
+                searchPlaceholder="Buscar método de pago…"
+                options={catalogos.metodosPago.map((m) => ({ value: String(m.id), label: m.clave, sublabel: m.descripcion ?? undefined }))}
+              />
+            </Field>
+          </div>
+        </div>
       </div>
 
-      {serverError && (
-        <p className="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2.5 text-sm font-medium text-red-500">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {serverError}
-        </p>
-      )}
-
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
           disabled={isPending}
@@ -329,25 +329,47 @@ export function ContactoForm({
         >
           Cancelar
         </button>
+        {serverError && (
+          <p className="flex min-w-0 flex-1 basis-64 items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3.5 py-2 text-sm font-medium text-red-500">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {serverError}
+          </p>
+        )}
       </div>
     </form>
   );
 }
 
+function panelProps(visible: boolean) {
+  return {
+    inert: !visible,
+    className: `col-start-1 row-start-1 min-w-0 ${visible ? "" : "invisible"}`,
+  };
+}
+
+/** El error va en la misma línea que la etiqueta para que no cambie la altura al aparecer. */
 function Field({
   label,
   error,
+  className = "",
   children,
 }: {
   label: string;
   error?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div>
-      <span className={labelClass}>{label}</span>
+    <div className={`min-w-0 ${className}`}>
+      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+        <span className={`${labelClass} shrink-0`}>{label}</span>
+        {error && (
+          <span title={error} className="truncate text-xs font-medium text-red-500">
+            {error}
+          </span>
+        )}
+      </div>
       {children}
-      {error && <p className="mt-1.5 text-sm text-red-500">{error}</p>}
     </div>
   );
 }

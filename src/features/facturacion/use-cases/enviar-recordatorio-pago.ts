@@ -3,6 +3,7 @@ import { enviarCorreo, remitenteTenant, type EnviarCorreoResult } from "@/lib/em
 import { armarPdfFactura } from "../pdf/armar-pdf-factura";
 import { getFacturaDetalle, getXmlTimbrado } from "../repositories/facturas-repository";
 import { getSaldoPendiente } from "../repositories/pagos-repository";
+import { admiteCobro } from "../types";
 import { plantillaCorreoRecordatorio } from "./plantilla-correo-recordatorio";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,8 +32,8 @@ export async function enviarRecordatorioPagoUseCase(
 
   const factura = await getFacturaDetalle(idFactura, idCliente);
   if (!factura) return { ok: false, error: "Factura no encontrada." };
-  if (factura.estado !== "timbrada" || factura.estatusCancelacion) {
-    return { ok: false, error: "Solo se puede recordar el pago de una factura vigente, sin cancelación solicitada." };
+  if (factura.estado !== "timbrada" || !admiteCobro(factura.estatusCancelacion)) {
+    return { ok: false, error: "Solo se puede recordar el pago de una factura vigente, sin una cancelación por resolver." };
   }
 
   const saldo = await getSaldoPendiente(idFactura, idCliente);

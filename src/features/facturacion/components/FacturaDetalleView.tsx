@@ -27,7 +27,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { ROUTES } from "@/config/routes";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { verificarEstatusCancelacionAction } from "../actions";
-import type { FacturaDetalle, FacturaResumenRelacion, PagoAplicado } from "../types";
+import { admiteCobro, type FacturaDetalle, type FacturaResumenRelacion, type PagoAplicado } from "../types";
 import { CancelarFacturaModal } from "./CancelarFacturaModal";
 import { EliminarBorradorModal } from "./EliminarBorradorModal";
 import { EnviarCorreoModal } from "./EnviarCorreoModal";
@@ -268,8 +268,8 @@ export function FacturaDetalleView({
                 <p className="mt-0.5 font-display text-xl font-bold text-ink">{formatoMoneda.format(saldoPendiente)}</p>
               </div>
             </div>
-            {/* Con una cancelación solicitada la factura no admite pagos (ver `crearBorradorPago`). */}
-            {puedeGestionar && saldoPendiente > 0 && !factura.estatusCancelacion && (
+            {/* Con una cancelación por resolver, `crearBorradorPago` rechazaría el pago. */}
+            {puedeGestionar && saldoPendiente > 0 && admiteCobro(factura.estatusCancelacion) && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

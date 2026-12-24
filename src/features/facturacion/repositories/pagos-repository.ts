@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { concepto, conceptoImpuestos, documentoRelacionado, empresas, factura, formaPago, pago } from "@/lib/db/schema";
 import { ahoraCfdi } from "@/lib/cfdi/fecha";
@@ -52,6 +52,9 @@ const parcialidadesPreviasSql = sql<number>`(
        and coalesce(factura_complemento_vivo.estatus_cancelacion, '') <> 'cancelada'
   )`;
 
+/** Versión SQL de `admiteCobro` (`../types`): deben cambiar juntas. */
+const estatusAdmiteCobro = or(isNull(factura.estatusCancelacion), eq(factura.estatusCancelacion, "rechazada"));
+
 /** Facturas con saldo pendiente > 0: las candidatas a recibir un pago. */
 export async function listFacturasPorPagar(
   idCliente: number,
@@ -78,7 +81,7 @@ export async function listSaldosPpd(
     eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
     eq(factura.tipoFactura, 1),
     eq(factura.idMetodo, CVE_METODO_PPD),
-    isNull(factura.estatusCancelacion),
+    estatusAdmiteCobro,
     // Las 33 facturas históricas de "Grupo" (heredadas de factura-facil) usan
     // `cve_empresa` como receptor y dejan `cve_contacto_facturacion` en NULL
     // (ver comentario en `src/lib/db/schema/cfdi.ts`) — no se les puede
@@ -223,14 +226,14 @@ export async function crearBorradorPago(
           eq(empresas.idCliente, idCliente),
           eq(factura.idTipoComprobante, TIPO_COMPROBANTE_INGRESO),
           eq(factura.tipoFactura, 1),
-          isNull(factura.estatusCancelacion),
+          estatusAdmiteCobro,
           isNotNull(factura.idContactoFacturacion),
         ),
       )
       .for("update");
 
     if (ingresos.length !== documentos.length) {
-      return { error: "Alguna de las facturas seleccionadas ya no existe, no está timbrada, o fue cancelada." };
+      return { error: "Alguna de las facturas seleccionadas ya no existe, no está timbrada, o tiene una cancelación." };
     }
     const lista: IngresoParaPago[] = ingresos.map((i) => ({
       ...i,

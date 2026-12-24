@@ -50,7 +50,7 @@ export type FacturaConsultaItem = FacturaListItem & {
   /**
    * Lo pendiente de una factura a crédito (PPD) vigente; `saldo: 0` = pagada.
    * `null` si no se le lleva saldo: contado (PUE), borrador, cancelada o con
-   * una cancelación solicitada.
+   * una cancelación por resolver (ver `admiteCobro`).
    */
   cobranza: { saldo: number; idContacto: number } | null;
 };
@@ -124,6 +124,18 @@ export const TIPO_COMPROBANTE_PAGO = 5;
 export const CVE_USO_CP01 = 24;
 /** `cfdi.metodo_pago` — único método que exige complemento de pago (crédito). */
 export const CVE_METODO_PPD = 2;
+
+/**
+ * ¿Una factura timbrada con este estatus de cancelación se sigue cobrando? Sí
+ * mientras no se haya pedido cancelarla, o si el receptor rechazó la
+ * cancelación: ahí el CFDI sigue vigente y el adeudo también. No mientras la
+ * solicitud esté en proceso, porque puede acabar cancelada con un pago encima.
+ * `plazo_vencido` queda fuera a propósito: ante el SAT, el silencio del
+ * receptor suele terminar en cancelación, así que no es un adeudo seguro.
+ */
+export function admiteCobro(estatusCancelacion: string | null): boolean {
+  return estatusCancelacion === null || estatusCancelacion === "rechazada";
+}
 
 /** Una factura de ingreso PPD con saldo pendiente, candidata a recibir un pago. */
 export type FacturaPorPagar = {
